@@ -1,10 +1,10 @@
-import { Users, UserPlus, Activity, Coffee } from "lucide-react";
+import Link from "next/link";
+import { Users, UserPlus, Activity, Coffee, Monitor } from "lucide-react";
 import { requirePageRole, type CompanyContext } from "@/lib/auth/context";
 import { connectDB } from "@/lib/db/connect";
 import { Company } from "@/models/Company";
 import { scopeCounts, teamStatusRows, todayAtAGlance, decisionsWaiting } from "@/services/dashboardService";
 import { Greeting } from "@/components/dashboard/greeting";
-import { MobileHome } from "@/components/dashboard/mobile-home";
 import { DayHero } from "@/components/dashboard/day-hero";
 import { QuickTiles, type LauncherTile } from "@/components/dashboard/tiles";
 import { StatsCard } from "@/components/dashboard/stats-card";
@@ -70,19 +70,26 @@ export default async function HrDashboardPage() {
     { href: "/chat", label: "Chat", icon: "chat", tone: "muted", hint: "your colleagues" },
   ];
 
-  // One line on the phone: the approvals queue, pointed at its biggest pile.
-  const queue = waiting.swipes + waiting.leave + waiting.advances + waiting.faces;
-  const alert = queue > 0
-    ? {
-        href: waiting.swipes > 0 ? "/attendance/swipes" : waiting.leave > 0 ? "/leave" : waiting.advances > 0 ? "/payroll/advances" : "/settings?tab=face",
-        text: `${queue} approval${queue === 1 ? "" : "s"} waiting on you`,
-        tone: "warning" as const,
-      }
-    : null;
-
   return (
     <>
-      <MobileHome tiles={hrTiles} timezone={ctx.company!.timezone} alert={alert} />
+      {/*
+        A150, at the owner's ask: the HR dashboard is a desktop screen. Its
+        work - approving swipes, signing off the month, payroll - is table
+        work, and the phone showed a cramped launcher that invited doing it
+        badly. On a phone, HR gets told where the screen lives; everything
+        else (profile menu, attendance, chat) still works on the phone.
+      */}
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 px-6 text-center md:hidden">
+        <Monitor className="size-10 text-muted-foreground" />
+        <p className="font-display text-[20px]">This dashboard lives on a desktop</p>
+        <p className="max-w-xs text-[13.5px] leading-relaxed text-muted-foreground">
+          Approvals, the month sign-off and payroll are table work. Open WorkPulse on your
+          computer for the HR dashboard - the rest of the app still works here on your phone.
+        </p>
+        <Link href="/profile" className="mt-2 rounded-full bg-primary px-5 py-2.5 text-[14px] font-semibold text-primary-foreground">
+          Open the menu
+        </Link>
+      </div>
 
       <div className="hidden md:block">
         <Greeting name={ctx.name} timezone={ctx.company!.timezone} subtitle="People and attendance" />

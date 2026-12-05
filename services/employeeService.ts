@@ -152,6 +152,57 @@ export async function updateEmployee(ctx: CompanyContext, id: string, input: Upd
   return serializeEmployee(user.toObject() as Record<string, unknown>);
 }
 
+/**
+ * HR (or the admin) sets somebody's password (A149) - for the person who
+ * arrives without email, forgets theirs at the gate, or never finished the
+ * invite. Setting a password IS taking over the account, so the guards are
+ * the strictest on this file: never your own (that is Settings → Profile,
+ * with the old password as proof), and only a company admin may set an
+ * admin's or another HR's - otherwise any HR could walk into any HR's or the
+ * owner's account. Every other session the person had is signed out, and the
+ * event is audited as sensitive.
+ */
+export async function setEmployeePassword(ctx: CompanyContext, id: string, password: string, ip: string | null) {
+  const user = await scoped(User, ctx).findById(id).select("+passwordHash name email role status archivedAt");
+  if (!user || user.archivedAt) throw Errors.notFound("Employee");
+  if (String(user._id) === ctx.userId) throw Errors.bad("SELF_EDIT", "Change your own password under Settings → Profile");
+  if (ctx.role !== "COMPANY_ADMIN" && ["COMPANY_ADMIN", "HR"].includes(user.role)) {
+    throw Errors.forbidden("Only a company admin can set an admin's or HR's password");
+  }
+
+  const { hashPassword } = await import("@/lib/auth/password");
+  user.passwordHash = await hashPassword(password);
+  // Someone who never accepted their invite can now simply be handed a password.
+  const activated = user.status === "invited";
+  if (activated) user.status = "active";
+  await user.save();
+  await invalidateUserSessions(user._id);
+
+  await audit({
+    ctx, companyId: ctx.companyId, entity: "user", entityId: user._id,
+    action: "user.password_set",
+    summary: `${ctx.name} set a new password for ${user.name}`,
+    after: { activated }, sensitive: true, ip,
+  });
+
+  // The person must hear about it from us, not from being logged out: if it
+  // was not HR helping them, this mail is how they catch it.
+  const { sendMail } = await import("@/lib/email");
+  const { decisionEmail } = await import("@/lib/email/templates");
+  const { env } = await import("@/lib/env");
+  void sendMail({
+    to: user.email,
+    ...decisionEmail({
+      name: user.name,
+      headline: "Your password was changed",
+      detail: `${ctx.name} set a new password for your account${activated ? " and activated it" : ""}. You have been signed out everywhere. If you did not ask for this, contact your company admin immediately.`,
+      link: `${env.APP_URL}/login`,
+    }),
+  }).catch((err) => console.error("[email] password-set notice failed:", err));
+
+  return { id: String(user._id), activated };
+}
+
 /** Employee details (spec 12.4): profile, hours, task/project/client stats, current timer, activity timeline. */
 export async function employeeDetail(ctx: CompanyContext, id: string) {
   const profile = await getEmployee(ctx, id);

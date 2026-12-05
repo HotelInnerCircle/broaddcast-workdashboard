@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { can } from "@/lib/permissions";
 import { EmployeeSalary } from "@/components/employees/employee-salary";
+import { SetPasswordCard } from "@/components/employees/set-password-card";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Clock, ListChecks, FolderKanban, Building2, Mail, Phone, Coffee, Timer, CalendarCheck } from "lucide-react";
 import { requirePagePermission, type CompanyContext } from "@/lib/auth/context";
@@ -32,6 +33,13 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
   let d: Awaited<ReturnType<typeof employeeDetail>>;
   try { d = await employeeDetail(ctx, id); } catch (e) { if (e instanceof ApiError && e.status === 404) notFound(); throw e; }
   const p = d.profile;
+  /*
+   * A149: who may hand this person a new password. Same guard as the service:
+   * never your own page, and only the admin touches an admin's or HR's account.
+   */
+  const canSetPassword = can(ctx.role, "employees", "update")
+    && p.id !== ctx.userId
+    && (ctx.role === "COMPANY_ADMIN" || !["COMPANY_ADMIN", "HR"].includes(p.role));
   const presence = d.onBreakSince ? "Break" : d.current?.status === "RUNNING" ? "Working" : p.lastActiveAt && Date.now() - new Date(p.lastActiveAt).getTime() < 5 * 60_000 ? "Online" : "Offline";
   const presenceVariant = presence === "Working" ? "success" : presence === "Break" ? "warning" : presence === "Online" ? "info" : "outline";
 
@@ -91,6 +99,7 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
                 person meant leaving their record to find them in it.
               */}
               {canSeePay && <EmployeeSalary userId={d.profile.id} userName={d.profile.name} canEdit={canSetPay} />}
+              {canSetPassword && <SetPasswordCard userId={p.id} userName={p.name} />}
               <Card>
                 <CardHeader><CardTitle className="flex items-center gap-2"><CalendarCheck className="size-4" />Recent attendance</CardTitle></CardHeader>
                 <CardContent className="pt-0">

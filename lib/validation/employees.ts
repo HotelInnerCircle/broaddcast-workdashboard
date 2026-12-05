@@ -14,6 +14,9 @@ export const createInviteSchema = z.object({
 });
 export type CreateInviteInput = z.infer<typeof createInviteSchema>;
 
+/** HR or the admin hands somebody a new password (A149). */
+export const setPasswordSchema = z.object({ password });
+
 /**
  * Direct account creation (A56): the admin sets name + password and hands the
  * credentials over; no invite email.
