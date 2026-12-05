@@ -18,6 +18,7 @@ import { StatsCard } from "@/components/dashboard/stats-card";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/label";
 import { api, ClientApiError } from "@/lib/api/client";
+import { AttendanceCalendar } from "@/components/attendance/attendance-calendar";
 import { useAuth } from "@/hooks/useAuth";
 import { useTimer, formatHM } from "@/hooks/useTimer";
 import { usePickers } from "@/hooks/usePickers";
@@ -36,6 +37,15 @@ export function AttendanceView() {
   const t = useTimer();
   const manager = me.role !== "EMPLOYEE";
   const { people } = usePickers({ people: manager });
+  /*
+   * Two ways to read a month (A146): employees get the calendar first, because
+   * "how did my month go" is a shape, not a list; people who check others'
+   * records land on the list, which is where the filters live. The calendar is
+   * always the viewer's own month - checking someone else's happens in the
+   * list and in the authorisation grid.
+   */
+  const clocked = onTheClock(me.role);
+  const [view, setView] = useState<"calendar" | "list">(me.role === "EMPLOYEE" ? "calendar" : "list");
   const [from, setFrom] = useState(key(startOfMonth(new Date())));
   const [to, setTo] = useState(key(new Date()));
   const [userId, setUserId] = useState("");
@@ -51,7 +61,7 @@ export function AttendanceView() {
       setData(await api<Payload>(`/api/attendance?${qs}`));
     } catch (e) { setError(e instanceof ClientApiError ? e.message : "Failed to load attendance"); }
   }, [from, to, userId, flaggedOnly]);
-  useEffect(() => { void load(); }, [load, t.summary?.attendance?.status, t.summary?.attendance?.clockOut]);
+  useEffect(() => { if (view === "list") void load(); }, [view, load, t.summary?.attendance?.status, t.summary?.attendance?.clockOut]);
 
   const review = async (id: string) => { try { await api(`/api/attendance/${id}/review`, { method: "POST" }); toast.success("Marked as reviewed"); void load(); } catch (e) { toast.error(e instanceof ClientApiError ? e.message : "Failed"); } };
   const saveLeave = async () => {
@@ -76,7 +86,27 @@ export function AttendanceView() {
           {onTheClock(me.role) && !att?.clockOut && <Button asChild><Link href="/swipe"><Fingerprint />{clockedIn ? "Swipe off duty" : "Swipe on duty"}</Link></Button>}
         </div>
       } />
-      {data && (
+      {clocked && (
+        <div className="mb-5 grid grid-cols-2 gap-2 rounded-full bg-muted p-1 sm:mx-auto sm:max-w-sm" role="tablist" aria-label="Attendance view">
+          {([["calendar", "Calendar"], ["list", "List"]] as const).map(([v, label]) => (
+            <button
+              key={v}
+              type="button"
+              role="tab"
+              aria-selected={view === v}
+              onClick={() => setView(v)}
+              className={cn(
+                "rounded-full py-2 text-[14px] font-semibold transition-colors",
+                view === v ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {view === "calendar" && clocked && <AttendanceCalendar />}
+      {view === "list" && data && (
         <div className="mb-6 grid gap-4 sm:grid-cols-3 xl:grid-cols-6">
           <StatsCard label="Present" value={data.summary.present} tone="success" />
           <StatsCard label="Late" value={data.summary.late} tone="warning" />
@@ -86,7 +116,7 @@ export function AttendanceView() {
           <StatsCard label="Needs review" value={data.summary.flagged} icon={AlertTriangle} tone={data.summary.flagged > 0 ? "danger" : "muted"} />
         </div>
       )}
-      <Card>
+      {view === "list" && <Card>
         <CardHeader className="flex-row flex-wrap items-end gap-3">
           <Field label="From" htmlFor="at-from"><Input id="at-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
           <Field label="To" htmlFor="at-to"><Input id="at-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
@@ -115,7 +145,7 @@ export function AttendanceView() {
             </Table>
           )}
         </CardContent>
-      </Card>
+      </Card>}
       <Dialog open={leave.open} onOpenChange={(o) => !o && setLeave((l) => ({ ...l, open: false }))}>
         <DialogContent title="Mark leave" description="Leave is set manually; there is no request workflow in this version.">
           <div className="space-y-4">
