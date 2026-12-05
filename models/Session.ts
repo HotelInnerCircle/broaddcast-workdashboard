@@ -10,6 +10,13 @@ const SessionSchema = new Schema(
     token: { type: String, required: true, unique: true },
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     companyId: { type: Schema.Types.ObjectId, ref: "Company", default: null, index: true },
+    /**
+     * Which company this session is currently acting in (A-group) - null means
+     * the person's own. Set only by the switch endpoint after checking a
+     * CompanyMembership exists; resolveSession re-checks on every request, so a
+     * revoked membership stops working immediately, mid-session.
+     */
+    activeCompanyId: { type: Schema.Types.ObjectId, ref: "Company", default: null },
     expiresAt: { type: Date, required: true },
     lastSeenAt: { type: Date, default: () => new Date() },
     userAgent: { type: String, default: null },

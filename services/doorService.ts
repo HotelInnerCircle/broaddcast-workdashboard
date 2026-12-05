@@ -110,8 +110,18 @@ export async function resolveDevice(token: string | null | undefined): Promise<D
   if (!token) return null;
   const device = await DoorDevice.findOne({ tokenHash: hashToken(token), active: true, revokedAt: null })
     .setOptions({ skipTenantGuard: true } as never)
-    .select("companyId name siteId").lean();
+    .select("companyId name siteId lastSeenAt").lean();
   if (!device) return null;
+  // The admin screen shows "last seen", and nothing was ever updating it.
+  touchDevice(String(device._id), (device.lastSeenAt as Date | null) ?? null);
+  /*
+   * A suspended company's doors stop too. Suspension kills every user session,
+   * but a device holds a token, not a session - without this check a tenant
+   * switched off for non-payment kept recording swipes at the gate.
+   */
+  const { Company } = await import("@/models/Company");
+  const company = await Company.findById(device.companyId).select("status").lean();
+  if (!company || company.status !== "active") return null;
   return {
     companyId: String(device.companyId),
     deviceId: String(device._id),

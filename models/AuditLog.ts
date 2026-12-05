@@ -17,6 +17,8 @@ const AuditLogSchema = new Schema(
     before: { type: Schema.Types.Mixed, default: null },
     after: { type: Schema.Types.Mixed, default: null },
     crossTenant: { type: Boolean, default: false },
+    /** Pay and other confidential facts: kept out of broadcasts and ordinary feeds. */
+    sensitive: { type: Boolean, default: false },
     ip: { type: String, default: null },
   },
   { timestamps: { createdAt: true, updatedAt: false } },

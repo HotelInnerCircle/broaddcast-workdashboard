@@ -27,6 +27,17 @@ export const salarySchema = salaryFields.extend({ userId: objectId });
 export const grossOfInput = (s: z.infer<typeof salaryFields>) =>
   (s.basic || 0) + (s.hra || 0) + (s.conveyance || 0) + (s.lta || 0) + (s.special || 0);
 
+/** Asking for a salary advance (A144): an amount and, optionally, why. */
+export const advanceCreateSchema = z.object({
+  amount: z.number().int("Whole rupees only").min(1, "Enter an amount").max(100_000_000),
+  reason: z.string().trim().max(300).nullish(),
+});
+
+export const advanceDecisionSchema = z.object({
+  decision: z.enum(["APPROVED", "REJECTED"]),
+  note: z.string().trim().max(300).nullish(),
+});
+
 export const generateSchema = z.object({
   userId: objectId.optional(),
   month: z.string().regex(/^[0-9]{4}-[0-9]{2}$/).optional(),

@@ -47,6 +47,9 @@ export async function globalSearch(ctx: CompanyContext, q: string) {
 /** Activity feed (spec 12.1): audit entries in the caller's people scope, newest first. */
 export async function activityFeed(ctx: CompanyContext, limit = 25) {
   const filter: Record<string, unknown> = { companyId: new Types.ObjectId(ctx.companyId), crossTenant: false };
+  // Pay stays with the people who may see pay (A102): a salary summary in a
+  // manager's feed is the same leak as one on an employee's socket.
+  if (!can(ctx.role, "payslips", "view")) filter.sensitive = { $ne: true };
   if (ctx.role !== "COMPANY_ADMIN" && ctx.role !== "MANAGER") {
     const users = await scoped(User, ctx).find({ ...(await employeeScopeFilter(ctx)) }).select("_id").lean();
     filter.actorId = { $in: users.map((u) => u._id) };

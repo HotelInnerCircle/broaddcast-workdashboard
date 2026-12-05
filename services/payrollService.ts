@@ -100,6 +100,10 @@ export async function setSalary(
   ip: string | null,
 ) {
   const id = await requireVisibleEmployee(ctx, input.userId);
+  // The same self-block as leave and swipe decisions: whoever holds the payroll
+  // grant must not be able to write their own pay. HR's grant is company-wide,
+  // which included themselves.
+  if (String(id) === ctx.userId) throw Errors.forbidden("You cannot set your own salary - somebody else must do it");
   const user = await scoped(User, ctx).findOne({ _id: id, archivedAt: null }).select("name").lean();
   if (!user) throw Errors.notFound("Employee");
 
@@ -118,7 +122,7 @@ export async function setSalary(
     ctx, companyId: ctx.companyId, entity: "salary", entityId: doc._id,
     action: existing ? "salary.updated" : "salary.set",
     summary: `${ctx.name} set ${user.name}'s salary to ${grossOf(scale).toLocaleString("en-IN")} a month from ${input.effectiveFrom}`,
-    after: { ...scale, effectiveFrom: input.effectiveFrom }, ip,
+    after: { ...scale, effectiveFrom: input.effectiveFrom }, sensitive: true, ip,
   });
   return { id: String(doc._id), effectiveFrom: input.effectiveFrom, ...scale, gross: grossOf(scale) };
 }
@@ -131,7 +135,7 @@ export async function deleteSalary(ctx: CompanyContext, id: string, ip: string |
   await scoped(SalaryStructure, ctx).deleteOne({ _id: row._id } as never);
   await audit({
     ctx, companyId: ctx.companyId, entity: "salary", entityId: row._id, action: "salary.deleted",
-    summary: `${ctx.name} removed a salary record effective ${row.effectiveFrom}`, before: { effectiveFrom: row.effectiveFrom }, ip,
+    summary: `${ctx.name} removed a salary record effective ${row.effectiveFrom}`, before: { effectiveFrom: row.effectiveFrom }, sensitive: true, ip,
   });
   return { deleted: true };
 }
@@ -161,6 +165,9 @@ export async function generatePayslip(
   ip: string | null,
 ) {
   const id = await requireVisibleEmployee(ctx, input.userId);
+  // The same self-block as setSalary: pay is computed from records, but the
+  // person holding the payroll grant still must not run their own.
+  if (String(id) === ctx.userId) throw Errors.forbidden("You cannot generate your own payslip - somebody else must do it");
   const period = await periodFor(ctx, input.month);
   const user = await scoped(User, ctx).findOne({ _id: id, archivedAt: null })
     .select("name employeeCode designation department branch joiningDate createdAt payrollProfile").lean();
@@ -189,6 +196,28 @@ export async function generatePayslip(
 
   const existing = await scoped(Payslip, ctx).findOne({ userId: id, period: period.key });
   const adjustments = kept(existing?.adjustments as Record<string, unknown> | null);
+
+  /*
+   * Approved advances fold themselves in (A144). HR approving ₹5,000 and then
+   * retyping ₹5,000 at generation time was the one manual hop in the money
+   * loop, and the one place a typo paid somebody wrong. An explicitly typed
+   * adjustment still wins - payroll can always override - but left alone, the
+   * generator sums this person's approved-and-unrecovered advances, deducts
+   * them, and stamps each with this period so a regenerate keeps the same
+   * figure and a later month can never deduct them again.
+   */
+  let settleAdvanceIds: Types.ObjectId[] = [];
+  if (input.adjustments?.advance === undefined) {
+    const { AdvanceRequest } = await import("@/models/AdvanceRequest");
+    const open = await scoped(AdvanceRequest, ctx).find({
+      userId: id, status: "APPROVED",
+      $or: [{ settledPeriod: null }, { settledPeriod: period.key }],
+    } as never).select("amount settledPeriod").lean();
+    if (open.length) {
+      adjustments.advance = open.reduce((s, r) => s + (r.amount as number), 0);
+      settleAdvanceIds = open.filter((r) => !r.settledPeriod).map((r) => r._id as Types.ObjectId);
+    }
+  }
 
   const totalDays = ledger.days.length;
   const computation = computePayslip(
@@ -243,13 +272,17 @@ export async function generatePayslip(
     publishedAt: input.publish === false ? null : (existing?.publishedAt ?? new Date()),
   });
   await doc.save();
+  if (settleAdvanceIds.length) {
+    const { AdvanceRequest } = await import("@/models/AdvanceRequest");
+    await scoped(AdvanceRequest, ctx).updateMany({ _id: { $in: settleAdvanceIds } } as never, { $set: { settledPeriod: period.key } });
+  }
   if (previousKey && previousKey !== key) await storage().delete(previousKey).catch(() => {});
 
   await audit({
     ctx, companyId: ctx.companyId, entity: "payslip", entityId: doc._id,
     action: existing ? "payslip.regenerated" : "payslip.generated",
     summary: `${ctx.name} generated ${user.name}'s payslip for ${period.label} - net ${computation.net.toLocaleString("en-IN")}`,
-    after: { period: period.key, net: computation.net, paidDays: computation.attendance.paidDays }, ip,
+    after: { period: period.key, net: computation.net, paidDays: computation.attendance.paidDays }, sensitive: true, ip,
   });
 
   return {

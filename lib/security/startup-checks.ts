@@ -25,6 +25,16 @@ export function runStartupChecks(): void {
 
   if (process.env.MONGODB_URI?.includes("localhost") && prod) problems.push("MONGODB_URI points at localhost in production");
 
+  /*
+   * No SMTP in production means invites and password-reset links are printed to
+   * the server console instead of sent - silently, while the UI says "email
+   * sent". Secrets in logs, and nobody can join or recover an account.
+   * ALLOW_NO_SMTP=true is the explicit way to run a mail-less deployment.
+   */
+  if (prod && !process.env.SMTP_HOST && process.env.ALLOW_NO_SMTP !== "true") {
+    problems.push("SMTP_HOST is not set: emails (invites, password resets) would be written to the logs instead of sent. Set SMTP_*, or ALLOW_NO_SMTP=true to accept that.");
+  }
+
   if (problems.length === 0) return;
   const text = problems.map((p) => `  - ${p}`).join("\n");
   if (prod) {

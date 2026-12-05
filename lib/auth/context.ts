@@ -49,7 +49,19 @@ export async function requireOnTheClock(
   why = "Your role oversees attendance rather than recording it",
 ): Promise<CompanyContext> {
   if (!onTheClock(ctx.role)) throw Errors.forbidden(why);
+  // A visitor from a sister company oversees here; their own clock runs at home.
+  requireHome(ctx);
   return ctx;
+}
+
+/**
+ * Work about *oneself* - a swipe, a timer, a daily report, a face enrolment -
+ * belongs to the company that employs the person. While visiting a sister
+ * company (A-group) those actions would write rows into the wrong tenant, so
+ * they are refused with directions rather than recorded and regretted.
+ */
+export function requireHome(ctx: SessionContext, why = "You are viewing another company right now. Switch back to your own company to do this.") {
+  if (ctx.visiting) throw Errors.forbidden(why);
 }
 
 /** The same question on a page: sends them home rather than showing a 403. */

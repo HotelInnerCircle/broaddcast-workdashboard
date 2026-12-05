@@ -17,10 +17,20 @@ const ALLOWED: Record<string, string[]> = {
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ["xlsx"],
   "application/vnd.openxmlformats-officedocument.presentationml.presentation": ["pptx"],
 };
+const ZIP = [0x50, 0x4b, 0x03, 0x04]; // "PK\x03\x04" - docx/xlsx/pptx are zip containers
 const MAGIC: Array<{ mime: string; bytes: number[] }> = [
   { mime: "image/png", bytes: [0x89, 0x50, 0x4e, 0x47] },
   { mime: "image/jpeg", bytes: [0xff, 0xd8, 0xff] },
   { mime: "application/pdf", bytes: [0x25, 0x50, 0x44, 0x46] },
+  /*
+   * Office files are checked too. They used to pass unchecked, so any bytes at
+   * all could be uploaded as a "docx" and handed to colleagues to download -
+   * a tenant-branded malware host. ZIP magic does not prove a valid document,
+   * but it stops arbitrary executables wearing a docx name.
+   */
+  { mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", bytes: ZIP },
+  { mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", bytes: ZIP },
+  { mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation", bytes: ZIP },
 ];
 
 export function validateUpload(file: File, opts: { imagesOnly?: boolean } = {}): { ext: string; mime: string } {
@@ -36,8 +46,10 @@ export function validateUpload(file: File, opts: { imagesOnly?: boolean } = {}):
 }
 
 export function sniffMatches(buffer: Buffer, mime: string): boolean {
+  // WebP is RIFF with "WEBP" at offset 8; "RIFF" alone also matches WAV and AVI.
+  if (mime === "image/webp") return buffer.subarray(0, 4).toString("ascii") === "RIFF" && buffer.subarray(8, 12).toString("ascii") === "WEBP";
   const rule = MAGIC.find((m) => m.mime === mime);
-  if (!rule) return mime === "image/webp" ? buffer.subarray(0, 4).toString("ascii") === "RIFF" : true;
+  if (!rule) return true;
   return rule.bytes.every((b, i) => buffer[i] === b);
 }
 

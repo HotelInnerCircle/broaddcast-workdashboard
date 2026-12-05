@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils/cn";
 
 interface Approval { step: string; decision: string; decidedByName: string | null; decidedAt: string | null; note: string | null }
 interface Swipe {
-  id: string; userName: string; type: string; at: string; date: string; photoUrl: string;
+  id: string; userName: string; type: string; at: string; date: string; photoUrl: string | null;
   lat: number; lng: number; accuracyMeters: number | null;
   siteName: string | null; distanceMeters: number | null; withinGeofence: boolean;
   status: string; currentStep: string | null; approvals: Approval[];
@@ -71,8 +71,13 @@ export function SwipesView({ canDecide }: { canDecide: boolean }) {
               <Card key={s.id}>
                 <CardContent className="p-4">
                   <div className="flex gap-4">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={s.photoUrl} alt={`${s.userName} swiping ${s.type}`} className="size-28 shrink-0 rounded-2xl object-cover" />
+                    {s.photoUrl ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img src={s.photoUrl} alt={`${s.userName} swiping ${s.type}`} className="size-28 shrink-0 rounded-2xl object-cover" />
+                    ) : (
+                      // Aged out by the retention sweep: say so, not a torn image.
+                      <div className="flex size-28 shrink-0 items-center justify-center rounded-2xl bg-muted text-center text-[11px] text-muted-foreground">Photo expired</div>
+                    )}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <p className="truncate text-[15px] font-semibold">{s.userName}</p>

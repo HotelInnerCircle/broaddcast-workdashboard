@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { shrinkImage } from "@/lib/images/shrink";
 import { FaceEnrolment } from "@/components/attendance/face-enrolment";
+import { AdvanceCard } from "@/components/payroll/advance-card";
 import Link from "next/link";
 import { Camera, ChevronRight, Pencil, Save, X } from "lucide-react";
 import { toast } from "sonner";
@@ -178,16 +179,19 @@ export function ProfileDetails({ profile, reporting, onChanged }: { profile: Pro
       {/* Enrolling a face lives with the rest of what is yours, not in a setting somewhere. */}
       <FaceEnrolment />
 
+      {/* Asking for money sits with the rest of what is yours; approvers find the queue in the reporting list below. */}
+      {CLOCKED.has(profile.role) && <AdvanceCard />}
+
       {reporting.length > 0 && (
         <Section title="REPORTING LIST">
-          {reporting.map((r, i) => (
-            <Link key={`${r.userId}-${r.kind}-${i}`} href={r.href} className="flex items-center gap-3 border-b border-border px-4 py-3.5 last:border-0">
+          {numbered(reporting).map((r) => (
+            <Link key={`${r.userId}-${r.kind}-${r.seq}`} href={r.href} className="flex items-center gap-3 border-b border-border px-4 py-3.5 last:border-0">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[14px] font-semibold">{r.userName}</p>
-                <p className="truncate text-[12px] text-muted-foreground">{r.kind}-{r.count}</p>
+                {/* "Swipes-2" is its place in the queue of that kind, the way the reference screen reads. */}
+                <p className="truncate text-[12px] text-muted-foreground">{r.kind}-{r.seq}{r.count > 1 ? ` (${r.count} waiting)` : ""}</p>
               </div>
-              <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold",
-                r.kind === "Swipes" ? "bg-success-soft text-tile-success-fg" : "bg-warning-soft text-tile-warning-fg")}>{r.kind}</span>
+              <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold", PILL[r.kind] ?? PILL.fallback)}>{r.kind}</span>
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
             </Link>
           ))}
@@ -195,4 +199,24 @@ export function ProfileDetails({ profile, reporting, onChanged }: { profile: Pro
       )}
     </div>
   );
+}
+
+const CLOCKED = new Set(["HR", "MANAGER", "TEAM_LEAD", "EMPLOYEE"]);
+
+/** The three pill tints of the reference screen: swipes green, advances neutral, leave amber. */
+const PILL: Record<string, string> = {
+  "Swipes": "bg-success-soft text-tile-success-fg",
+  "Advance Request": "bg-muted text-muted-foreground",
+  "Leave Request": "bg-warning-soft text-tile-warning-fg",
+  fallback: "bg-warning-soft text-tile-warning-fg",
+};
+
+/** Number each row within its kind - Swipes-1, Swipes-2, Leave Request-1... */
+function numbered(items: ReportingItem[]): Array<ReportingItem & { seq: number }> {
+  const seen = new Map<string, number>();
+  return items.map((r) => {
+    const seq = (seen.get(r.kind) ?? 0) + 1;
+    seen.set(r.kind, seq);
+    return { ...r, seq };
+  });
 }

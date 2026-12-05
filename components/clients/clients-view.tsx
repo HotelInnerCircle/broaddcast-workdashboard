@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Building2, Plus, Search, Archive, ArchiveRestore, Pencil, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
@@ -29,7 +30,10 @@ export function ClientsView() {
   const [status, setStatus] = useState("");
   const [archived, setArchived] = useState(false);
   const [page, setPage] = useState(1);
-  const [dialog, setDialog] = useState<{ open: boolean; client: ClientRow | null }>({ open: false, client: null });
+  // `?new=1` opens the form, the way /projects and /tasks already do (A143):
+  // the manager's "Add client" button linked here and merely showed the list.
+  const params = useSearchParams();
+  const [dialog, setDialog] = useState<{ open: boolean; client: ClientRow | null }>({ open: params.get("new") === "1", client: null });
 
   const load = useCallback(async () => {
     setError(null);

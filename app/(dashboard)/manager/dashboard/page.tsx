@@ -82,7 +82,7 @@ export default async function ManagerDashboardPage() {
             <CardContent className="grid gap-2 pt-0">
               <Button asChild variant="outline" className="justify-start"><Link href="/employees?invite=1"><UserPlus />Add employee</Link></Button>
               <Button asChild variant="outline" className="justify-start"><Link href="/teams"><UsersRound />Manage teams</Link></Button>
-              <Button asChild variant="outline" className="justify-start"><Link href="/clients"><Building2 />Add client</Link></Button>
+              <Button asChild variant="outline" className="justify-start"><Link href="/clients?new=1"><Building2 />Add client</Link></Button>
               <Button asChild variant="outline" className="justify-start"><Link href="/projects?new=1"><FolderKanban />Create project</Link></Button>
               <Button asChild variant="outline" className="justify-start"><Link href="/tasks?new=1"><ListChecks />Create / assign task</Link></Button>
               <Button asChild variant="outline" className="justify-start"><Link href="/announcements?new=1"><Megaphone />Announcement</Link></Button>

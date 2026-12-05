@@ -31,8 +31,12 @@ interface Register {
  * before faces are approved means everybody swipes unverified; approving faces
  * while it is off means nothing happens yet. Seeing the counts next to the
  * switch is what makes the order obvious.
+ *
+ * `canConfigure` splits the halves by who holds them (A120): the switch and
+ * thresholds save through the admin-only company route, so HR - who approves
+ * the faces - gets the approvals without controls that would only ever 403.
  */
-export function FaceCheckSettings() {
+export function FaceCheckSettings({ canConfigure = true }: { canConfigure?: boolean }) {
   const [data, setData] = useState<Register | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [viewing, setViewing] = useState<LightboxImage | null>(null);
@@ -73,7 +77,7 @@ export function FaceCheckSettings() {
 
   return (
     <div className="space-y-6">
-      <Card>
+      {canConfigure && <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2"><ScanFace className="size-4" />Face check</CardTitle>
           <CardDescription>
@@ -130,7 +134,7 @@ export function FaceCheckSettings() {
             </>
           )}
         </CardContent>
-      </Card>
+      </Card>}
 
       <Card>
         <CardHeader>

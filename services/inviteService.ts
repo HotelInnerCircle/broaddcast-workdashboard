@@ -144,9 +144,17 @@ export async function createInvite(ctx: CompanyContext, input: CreateInviteInput
   return { inviteId: String(invite._id), userId: String(user._id) };
 }
 
+/*
+ * A manager handles only invites they sent - the same line the list below
+ * draws. Without it, a manager could revoke a pending admin or HR invitation
+ * they could not even see, or resend somebody else's.
+ */
+const notTheirs = (ctx: CompanyContext, invitedBy: unknown) =>
+  ctx.role === "MANAGER" && String(invitedBy) !== ctx.userId;
+
 export async function resendInvite(ctx: CompanyContext, inviteId: string, ip: string | null) {
   const invite = await scoped(Invite, ctx).findById(inviteId);
-  if (!invite || invite.status !== "pending") throw Errors.notFound("Invite");
+  if (!invite || invite.status !== "pending" || notTheirs(ctx, invite.invitedBy)) throw Errors.notFound("Invite");
   const token = await issueToken(invite._id, ctx);
   await deliver(ctx, invite.email, invite.role, token);
   await audit({ ctx, companyId: ctx.companyId, entity: "invite", entityId: invite._id, action: "invite.resent", summary: `Invite to ${invite.email} resent`, ip });
@@ -154,7 +162,7 @@ export async function resendInvite(ctx: CompanyContext, inviteId: string, ip: st
 
 export async function revokeInvite(ctx: CompanyContext, inviteId: string, ip: string | null) {
   const invite = await scoped(Invite, ctx).findById(inviteId);
-  if (!invite || invite.status !== "pending") throw Errors.notFound("Invite");
+  if (!invite || invite.status !== "pending" || notTheirs(ctx, invite.invitedBy)) throw Errors.notFound("Invite");
   invite.status = "revoked";
   invite.revokedAt = new Date();
   await invite.save();

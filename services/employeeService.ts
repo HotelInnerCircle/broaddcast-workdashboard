@@ -74,6 +74,17 @@ export async function updateEmployee(ctx: CompanyContext, id: string, input: Upd
   const user = await scoped(User, ctx).findOne({ ...scope, _id: oid(id) ?? new Types.ObjectId(), archivedAt: null });
   if (!user) throw Errors.notFound("Employee");
   if (String(user._id) === ctx.userId && (input.role || input.status)) throw Errors.bad("SELF_EDIT", "You cannot change your own role or status");
+  /*
+   * Guarded by who the *target* is, not only by what is being assigned. The HR
+   * check below stops HR handing out the admin role - but it said nothing about
+   * the role the target already holds, so HR could demote the Company Admin to
+   * employee, or deactivate them, and lock the account owner out of their own
+   * tenant (deactivation kills sessions). Only an admin may change an admin or
+   * an HR account.
+   */
+  if ((input.role || input.status) && ctx.role !== "COMPANY_ADMIN" && ["COMPANY_ADMIN", "HR"].includes(user.role)) {
+    throw Errors.forbidden("Only a company admin can change an admin's or HR's role or status");
+  }
   if (ctx.role === "HR" && input.role && !["MANAGER", "TEAM_LEAD", "EMPLOYEE"].includes(input.role)) {
     throw Errors.forbidden("HR cannot appoint another HR or a company admin");
   }
@@ -116,6 +127,24 @@ export async function updateEmployee(ctx: CompanyContext, id: string, input: Upd
   await user.save();
 
   if (roleChanged || deactivated) await invalidateUserSessions(user._id);
+  /*
+   * Leaving means leaving. Biometric data may not be kept longer than it is
+   * needed (GDPR art. 9, India's DPDP), and a deactivated account cannot swipe,
+   * so its enrolment has no purpose: the descriptor, the counters and the
+   * photograph all go, the same way forgetFace removes them. Re-activation
+   * means enrolling again, which is a camera and a minute.
+   */
+  if (deactivated && (user.faceEnrolledAt || user.facePhotoKey)) {
+    const photoKey = (user.facePhotoKey as string | null) ?? null;
+    await scoped(User, ctx).updateOne({ _id: user._id }, { $set: {
+      faceDescriptor: null, faceEnrolledAt: null, faceSamples: 0,
+      faceApproval: "none", facePhotoKey: null, faceApprovedBy: null, faceApprovedAt: null, faceReviewNote: null,
+    } });
+    if (photoKey) {
+      const { storage } = await import("@/lib/storage");
+      await storage().delete(photoKey).catch(() => { /* an orphan beats a failed deactivation */ });
+    }
+  }
   const after = { name: user.name, role: user.role, status: user.status, teamId: user.teamId, managerId: user.managerId };
   const action = deactivated ? "user.deactivated" : reactivated ? "user.reactivated" : roleChanged ? "user.role_changed" : "user.updated";
   const summary = deactivated ? `${user.name} deactivated` : reactivated ? `${user.name} reactivated` : roleChanged ? `${user.name} role changed to ${ROLE_LABEL[user.role as keyof typeof ROLE_LABEL]}` : `${user.name} updated`;

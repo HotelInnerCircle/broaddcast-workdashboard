@@ -92,16 +92,22 @@ export async function teamMemberIds(ctx: CompanyContext): Promise<Types.ObjectId
 export async function projectScopeFilter(ctx: CompanyContext): Promise<Record<string, unknown>> {
   const me = new Types.ObjectId(ctx.userId);
   if (ctx.role === "COMPANY_ADMIN" || ctx.role === "MANAGER") return {};
-  if (ctx.role === "TEAM_LEAD") return { $or: [{ managerId: me }, { memberIds: { $in: await teamMemberIds(ctx) } }] };
-  return { memberIds: me };
+  // Inside `$and` for the same reason as employeeScopeFilter above: callers
+  // spread this next to their own keys - a search box's `$or`, a calendar's
+  // `$or` - and a bare `$or` here was silently *replaced* by theirs, turning
+  // "projects you may see matching X" into "every project matching X".
+  if (ctx.role === "TEAM_LEAD") return { $and: [{ $or: [{ managerId: me }, { memberIds: { $in: await teamMemberIds(ctx) } }] }] };
+  return { $and: [{ memberIds: me }] };
 }
 
 /** Task visibility: admin/manager all; team lead tasks of team members or created by them; employee own tasks. */
 export async function taskScopeFilter(ctx: CompanyContext): Promise<Record<string, unknown>> {
   const me = new Types.ObjectId(ctx.userId);
   if (ctx.role === "COMPANY_ADMIN" || ctx.role === "MANAGER") return {};
-  if (ctx.role === "TEAM_LEAD") return { $or: [{ assignedTo: { $in: await teamMemberIds(ctx) } }, { createdBy: me }] };
-  return { assignedTo: me };
+  // `$and`, load-bearing - see projectScopeFilter. An employee passing
+  // `?assignedTo=<colleague>` used to overwrite `{assignedTo: me}` wholesale.
+  if (ctx.role === "TEAM_LEAD") return { $and: [{ $or: [{ assignedTo: { $in: await teamMemberIds(ctx) } }, { createdBy: me }] }] };
+  return { $and: [{ assignedTo: me }] };
 }
 
 /**
@@ -115,7 +121,10 @@ export async function taskScopeFilter(ctx: CompanyContext): Promise<Record<strin
 export async function clientScopeFilter(ctx: CompanyContext): Promise<Record<string, unknown>> {
   if (ctx.role === "COMPANY_ADMIN") return {};
   const me = new Types.ObjectId(ctx.userId);
-  if (ctx.role === "MANAGER") return { $or: [{ createdBy: me }, { sharedWithCompany: true }, { createdBy: null }] };
+  // `$and`, load-bearing - see projectScopeFilter. The clients list's search
+  // `$or` used to replace this scope's `$or`, handing any employee who typed
+  // one letter into the search box the whole company's client book.
+  if (ctx.role === "MANAGER") return { $and: [{ $or: [{ createdBy: me }, { sharedWithCompany: true }, { createdBy: null }] }] };
   const { Project } = await import("@/models/Project");
   const { Team } = await import("@/models/Team");
   const [projects, team] = await Promise.all([
@@ -123,5 +132,5 @@ export async function clientScopeFilter(ctx: CompanyContext): Promise<Record<str
     ctx.teamId ? scoped(Team, ctx).findById(ctx.teamId).select("managerId").lean() : null,
   ]);
   const managers = [ctx.managerId, team?.managerId ? String(team.managerId) : null].filter((x): x is string => Boolean(x)).map((x) => new Types.ObjectId(x));
-  return { $or: [{ createdBy: { $in: managers } }, { sharedWithCompany: true }, { _id: { $in: projects.map((p) => p.clientId) } }, { createdBy: null }] };
+  return { $and: [{ $or: [{ createdBy: { $in: managers } }, { sharedWithCompany: true }, { _id: { $in: projects.map((p) => p.clientId) } }, { createdBy: null }] }] };
 }

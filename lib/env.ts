@@ -34,6 +34,10 @@ export const env = {
   get DOWNLOAD_ANDROID_URL() { return process.env.DOWNLOAD_ANDROID_URL ?? ""; },
   get DOWNLOAD_WINDOWS_URL() { return process.env.DOWNLOAD_WINDOWS_URL ?? ""; },
   get DOWNLOAD_VERSION() { return process.env.DOWNLOAD_VERSION ?? ""; },
+  /** Days swipe photographs are kept before the retention job deletes them. 0 disables the sweep. */
+  get SWIPE_PHOTO_RETENTION_DAYS() { return Number(process.env.SWIPE_PHOTO_RETENTION_DAYS ?? 180); },
+  /** Bearer secret for GET /api/cron - the way scheduled work runs on hosts without a long-lived process (Vercel cron, an external pinger). Empty = endpoint disabled. */
+  get CRON_SECRET() { return process.env.CRON_SECRET ?? ""; },
   get RAZORPAY_KEY_ID() { return process.env.RAZORPAY_KEY_ID ?? ""; },
   get RAZORPAY_KEY_SECRET() { return process.env.RAZORPAY_KEY_SECRET ?? ""; },
   get RAZORPAY_WEBHOOK_SECRET() { return process.env.RAZORPAY_WEBHOOK_SECRET ?? ""; },

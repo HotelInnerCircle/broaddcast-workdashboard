@@ -75,7 +75,7 @@ export function DayHero() {
             </div>
             <div className="lg:flex-1" />
             <div className="mt-4 flex shrink-0 gap-2.5 lg:mt-0">
-              <Link href="/timer" className="inline-flex h-12 items-center gap-2 rounded-full bg-[#d4a27e] px-7 text-[14.5px] font-bold text-sidebar"><TimerIcon className="size-4" />Start timer</Link>
+              <Link href="/timer" data-cta className="inline-flex h-12 items-center gap-2 rounded-full bg-[#d4a27e] px-7 text-[14.5px] font-bold text-sidebar"><TimerIcon className="size-4" />Start timer</Link>
               <button type="button" onClick={() => void t.startBreak()} className="inline-flex h-12 items-center gap-2 rounded-full border border-white/40 px-5 text-[14.5px] font-medium"><Coffee className="size-4" />Break</button>
             </div>
           </>
@@ -95,11 +95,11 @@ export function DayHero() {
           {formatHM(t.summary?.workSeconds ?? 0)} worked &middot; {formatHM(t.summary?.breakSeconds ?? 0)} break
         </p>
         {clockedIn ? (
-          <Link href="/swipe" className="mt-4 flex h-11 items-center justify-center rounded-full bg-success text-sm font-semibold text-white"><Fingerprint className="mr-2 inline size-4" />Swipe off duty</Link>
+          <Link href="/swipe" data-cta className="mt-4 flex h-11 items-center justify-center rounded-full bg-success text-sm font-semibold text-white"><Fingerprint className="mr-2 inline size-4" />Swipe off duty</Link>
         ) : att?.clockOut ? (
           <p className="mt-4 rounded-full bg-white/50 py-2.5 text-center text-sm font-medium">Day complete</p>
         ) : (
-          <Link href="/swipe" className="mt-4 flex h-11 items-center justify-center rounded-full bg-success text-sm font-semibold text-white"><Fingerprint className="mr-2 inline size-4" />Swipe on duty</Link>
+          <Link href="/swipe" data-cta className="mt-4 flex h-11 items-center justify-center rounded-full bg-success text-sm font-semibold text-white"><Fingerprint className="mr-2 inline size-4" />Swipe on duty</Link>
         )}
       </div>
     </div>

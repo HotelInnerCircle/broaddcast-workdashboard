@@ -25,7 +25,7 @@ export const POST = route(async (req) => {
   // and the account is the thing being limited. Twenty a minute is far more than
   // going on and off duty needs, and well under what it takes to keep the image
   // pipeline busy on purpose.
-  rateLimit(`swipe:${ctx.userId}`, 20, 60_000);
+  await rateLimit(`swipe:${ctx.userId}`, 20, 60_000);
   const form = await req.formData();
   const photo = form.get("photo");
   if (!(photo instanceof File)) throw Errors.bad("PHOTO_REQUIRED", "Take a photo to swipe");

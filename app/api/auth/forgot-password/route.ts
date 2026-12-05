@@ -5,7 +5,7 @@ import { forgotPasswordSchema } from "@/lib/validation/auth";
 import { requestPasswordReset } from "@/services/authService";
 
 export const POST = route(async (req) => {
-  rateLimit(`forgot:${clientIp(req)}`, 10, 60_000);
+  await rateLimit(`forgot:${clientIp(req)}`, 10, 60_000);
   const { email } = await parseBody(req, forgotPasswordSchema);
   await requestPasswordReset(email);
   // Always the same answer: never reveal whether the email exists (spec 6.4).

@@ -24,6 +24,7 @@ export function serializeCompany(c: Record<string, unknown>) {
       TEAM_LEAD: ((c.hiddenNav as Record<string, string[]> | undefined)?.TEAM_LEAD ?? []),
       EMPLOYEE: ((c.hiddenNav as Record<string, string[]> | undefined)?.EMPLOYEE ?? []),
     },
+    require2fa: ((c.require2fa as boolean | undefined) ?? false),
     status: c.status as string, setupCompleted: c.setupCompleted as boolean, createdAt: c.createdAt as Date,
   };
 }
@@ -62,6 +63,7 @@ export async function updateCompany(ctx: CompanyContext, input: UpdateCompanyInp
   if (input.hiddenNav !== undefined) {
     for (const [role, hrefs] of Object.entries(input.hiddenNav)) if (hrefs) c.set(`hiddenNav.${role}`, [...new Set(hrefs)]);
   }
+  if (input.require2fa !== undefined) c.set("require2fa", input.require2fa);
   if (input.setupCompleted !== undefined) c.setupCompleted = input.setupCompleted;
   await c.save();
   const after = serializeCompany(c.toObject() as Record<string, unknown>);

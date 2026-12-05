@@ -12,11 +12,12 @@ export default async function TaskDetailPage({ params }: { params: Promise<{ id:
   const ctx = (await requirePagePermission("tasks", "view")) as CompanyContext;
   const { id } = await params;
   await connectDB();
+  let task: TaskDetail;
   try {
-    const task = await getTask(ctx, id);
-    return <TaskDetailView task={JSON.parse(JSON.stringify(task)) as TaskDetail} />;
+    task = JSON.parse(JSON.stringify(await getTask(ctx, id))) as TaskDetail;
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) notFound();
     throw e;
   }
+  return <TaskDetailView task={task} />;
 }

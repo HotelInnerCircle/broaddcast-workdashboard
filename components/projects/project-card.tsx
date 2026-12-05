@@ -11,7 +11,9 @@ import type { ProjectRow } from "@/components/tasks/types";
 export function ProjectCard({ project: p }: { project: ProjectRow }) {
   const late = p.daysRemaining !== null && p.daysRemaining < 0 && !["Completed", "Cancelled"].includes(p.status);
   return (
-    <Card className={cn("flex flex-col transition-shadow hover:shadow-md", p.archivedAt && "opacity-60")}>
+    // `min-w-0`: a grid item will not shrink below its contents without it, so
+    // one card set the width of the whole page on a phone (A143).
+    <Card className={cn("flex min-w-0 flex-col transition-shadow hover:shadow-md", p.archivedAt && "opacity-60")}>
       <CardContent className="flex flex-1 flex-col gap-4 p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">

@@ -17,7 +17,8 @@ import type { CompanyContext } from "@/lib/auth/context";
 
 export interface SwipeRow {
   id: string; userId: string; userName: string; type: string; at: string; date: string;
-  photoUrl: string; lat: number; lng: number; accuracyMeters: number | null;
+  /** Null once the retention sweep has deleted the picture. */
+  photoUrl: string | null; lat: number; lng: number; accuracyMeters: number | null;
   siteName: string | null; distanceMeters: number | null; withinGeofence: boolean;
   /** What the face check made of it (A108): matched, mismatch, or not checked. */
   faceVerdict: string; faceDistance: number | null;
@@ -55,7 +56,7 @@ export async function serializeSwipe(s: Record<string, unknown>, names: Map<stri
     type: s.type as string,
     at: new Date(s.at as string).toISOString(),
     date: s.date as string,
-    photoUrl: await storage().getSignedUrl(s.photoKey as string, 3600),
+    photoUrl: s.photoKey ? await storage().getSignedUrl(s.photoKey as string, 3600) : null,
     lat: s.lat as number,
     lng: s.lng as number,
     accuracyMeters: (s.accuracyMeters as number | null) ?? null,

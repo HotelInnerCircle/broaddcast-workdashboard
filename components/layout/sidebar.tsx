@@ -7,6 +7,7 @@ import { navigationFor } from "@/config/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { Tooltip } from "@/components/ui/tooltip";
 import { BrandMark } from "./brand-mark";
+import { CompanySwitcher } from "./company-switcher";
 
 /**
  * Dark rail navigation ("Bento" direction). Collapsed = icon rail with tiny labels under each icon;
@@ -98,6 +99,8 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
       <div className={cn("flex items-center pt-5 pb-3", collapsed ? "justify-center px-0" : "px-4")}>
         <BrandMark collapsed={collapsed} wide={!collapsed} companyName={me.company?.name} companyLogoUrl={me.company?.logoUrl} className={cn("text-white", !collapsed && "w-full")} />
       </div>
+      {/* Only exists for people who are in more than one company of a group (A-group). */}
+      <CompanySwitcher collapsed={collapsed} />
       <SidebarNav collapsed={collapsed} />
       <button
         onClick={onToggle}

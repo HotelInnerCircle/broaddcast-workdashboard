@@ -16,19 +16,28 @@ const MESSAGES: Record<string, string> = {
   invalid_credentials: "Invalid email or password.",
   company_suspended: "Your company account is suspended. Please contact support.",
   account_inactive: "This account is not active. Ask your administrator for a new invitation.",
+  too_many_attempts: "Too many attempts for this account. Wait a few minutes and try again.",
+  totp_invalid: "That code is not right. Open your authenticator app and try the current one.",
 };
 
 export function LoginForm() {
   const params = useSearchParams();
   const [error, setError] = useState<string | null>(null);
   const [landing, setLanding] = useState(false);
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<LoginInput>({ resolver: zodResolver(loginSchema) });
+  // The account has 2FA on: the password was right, now the code field appears.
+  const [needsTotp, setNeedsTotp] = useState(false);
+  const { register, handleSubmit, setFocus, formState: { errors, isSubmitting } } = useForm<LoginInput>({ resolver: zodResolver(loginSchema) });
 
   const onSubmit = async (values: LoginInput) => {
     setError(null);
     const res = await signIn("credentials", { ...values, redirect: false });
     if (!res || res.error) {
       const code = (res as { code?: string } | undefined)?.code ?? "";
+      if (code === "totp_required" || (code === "totp_invalid" && !needsTotp)) {
+        setNeedsTotp(true);
+        setTimeout(() => setFocus("totp"), 0);
+        return;
+      }
       setError(MESSAGES[code] ?? (res?.status === 429 ? "Too many attempts. Please wait a minute." : "Unable to sign in. Please try again."));
       return;
     }
@@ -37,7 +46,13 @@ export function LoginForm() {
     setLanding(true);
 
     const callbackUrl = params.get("callbackUrl");
-    if (callbackUrl && callbackUrl.startsWith("/")) {
+    /*
+     * One slash, then not a slash or backslash. `startsWith("/")` alone let
+     * `?callbackUrl=//evil.com` (protocol-relative) or `/\evil.com` (browsers
+     * normalise the backslash) bounce a freshly signed-in user to another site
+     * - a phishing springboard on our own login page.
+     */
+    if (callbackUrl && /^\/(?![/\\])/.test(callbackUrl)) {
       window.location.assign(callbackUrl);
       return;
     }
@@ -66,6 +81,11 @@ export function LoginForm() {
       <Field label="Password" htmlFor="password" error={errors.password?.message}>
         <PasswordInput id="password" autoComplete="current-password" aria-invalid={!!errors.password} {...register("password")} />
       </Field>
+      {needsTotp && (
+        <Field label="Authenticator code" htmlFor="totp" hint="This account has two-factor authentication on. Enter the 6-digit code from your authenticator app.">
+          <Input id="totp" inputMode="numeric" autoComplete="one-time-code" placeholder="123456" maxLength={6} {...register("totp")} />
+        </Field>
+      )}
       <div className="flex justify-end">
         <Link href="/forgot-password" className="text-sm text-primary hover:underline">Forgot password?</Link>
       </div>

@@ -12,7 +12,7 @@ interface Swipe {
   id: string;
   type: string;
   at: string;
-  photoUrl: string;
+  photoUrl: string | null;
   lat: number;
   lng: number;
   accuracyMeters: number | null;
@@ -108,8 +108,13 @@ export function DaySwipesSheet({
               const nearest = s.siteName ? `from ${s.siteName}` : "from the nearest site";
               return (
                 <div key={s.id} className="overflow-hidden rounded-2xl bg-muted/40 ring-1 ring-border/60">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- a signed, expiring URL from private storage */}
-                  <img src={s.photoUrl} alt={`Swipe at ${timeOf(s.at)}`} className="block max-h-72 w-full object-cover" />
+                  {s.photoUrl ? (
+                    /* eslint-disable-next-line @next/next/no-img-element -- a signed, expiring URL from private storage */
+                    <img src={s.photoUrl} alt={`Swipe at ${timeOf(s.at)}`} className="block max-h-72 w-full object-cover" />
+                  ) : (
+                    // Aged out by the retention sweep: say so, not a torn image.
+                    <p className="bg-muted py-6 text-center text-xs text-muted-foreground">Photo expired under the retention policy</p>
+                  )}
                   <dl className="space-y-2 p-4 text-sm">
                     <div className="flex gap-3">
                       <dt className="w-20 shrink-0 text-muted-foreground">Time</dt>

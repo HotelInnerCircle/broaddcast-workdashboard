@@ -145,7 +145,7 @@ export async function uploadPayslip(
     ctx, companyId: ctx.companyId, entity: "payslip", entityId: doc._id,
     action: existing ? "payslip.replaced" : "payslip.uploaded",
     summary: `${ctx.name} ${existing ? "replaced" : "uploaded"} ${user.name}'s payslip for ${period.label}`,
-    after: { period: period.key, fileName: file.fileName }, ip,
+    after: { period: period.key, fileName: file.fileName }, sensitive: true, ip,
   });
 
   return serialize(doc.toObject() as Record<string, unknown>, user.name as string, (user.employeeCode as string | null) ?? null);
@@ -174,10 +174,14 @@ export async function deletePayslip(ctx: CompanyContext, payslipId: string, ip: 
   // Through the scoped query, not `slip.deleteOne()`: a document's own delete
   // carries no companyId filter, and the tenant guard refuses it - correctly.
   await scoped(Payslip, ctx).deleteOne({ _id: slip._id } as never);
+  // Advances this payslip had deducted become outstanding again (A144):
+  // deleting the slip deleted the recovery, so the next generate must redo it.
+  const { AdvanceRequest } = await import("@/models/AdvanceRequest");
+  await scoped(AdvanceRequest, ctx).updateMany({ userId: slip.userId, settledPeriod: slip.period } as never, { $set: { settledPeriod: null } });
   await audit({
     ctx, companyId: ctx.companyId, entity: "payslip", entityId: slip._id, action: "payslip.deleted",
     summary: `${ctx.name} deleted ${user?.name ?? "an employee"}'s payslip for ${slip.period}`,
-    before: { period: slip.period }, ip,
+    before: { period: slip.period }, sensitive: true, ip,
   });
   return { deleted: true };
 }

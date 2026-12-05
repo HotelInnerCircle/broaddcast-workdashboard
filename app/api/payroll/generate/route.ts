@@ -15,7 +15,7 @@ import { parseBody } from "@/lib/api/response";
  */
 export const POST = route(async (req) => {
   const ctx = await requirePermission("payslips", "create");
-  rateLimit(`payroll:${ctx.companyId}`, 20, 60_000);
+  await rateLimit(`payroll:${ctx.companyId}`, 20, 60_000);
   const input = await parseBody(req, generateSchema);
   const ip = clientIp(req);
   if (input.userId) return ok(await generatePayslip(ctx, input as { userId: string }, ip));

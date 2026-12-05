@@ -114,7 +114,7 @@ describe("never breaking an upload", () => {
 describe("what comes back when it works", () => {
   /** A canvas that reports whatever size it was asked for and returns `bytes`. */
   function stubCanvas(bytes: number) {
-    let asked: { w: number; h: number } = { w: 0, h: 0 };
+    const asked: { w: number; h: number } = { w: 0, h: 0 };
     vi.stubGlobal("document", {
       createElement: () => ({
         set width(v: number) { asked.w = v; },

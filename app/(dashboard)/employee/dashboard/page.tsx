@@ -85,7 +85,7 @@ export default async function EmployeeDashboardPage() {
             <Card>
               <CardHeader className="flex-row items-center justify-between">
                 <div><CardTitle>Up next</CardTitle><CardDescription>In progress, in review, due today or overdue.</CardDescription></div>
-                <Button asChild variant="outline" size="sm"><Link href="/tasks">All my tasks</Link></Button>
+                <Button asChild variant="outline" size="sm"><Link href="/tasks" data-cta>All my tasks</Link></Button>
               </CardHeader>
               <CardContent className="pt-0">
                 {focusList.length === 0 ? (
@@ -146,15 +146,16 @@ export default async function EmployeeDashboardPage() {
               <CardHeader><CardTitle>Needs you</CardTitle></CardHeader>
               <CardContent className="space-y-2.5 pt-0">
                 {work.overdueCount > 0 && (
-                  <Link href="/tasks" className="flex items-center gap-3 rounded-2xl bg-danger-soft px-4 py-3 text-sm font-semibold text-tile-danger-fg">
+                  <Link href="/tasks" data-cta className="flex items-center gap-3 rounded-2xl bg-danger-soft px-4 py-3 text-sm font-semibold text-tile-danger-fg">
                     <span className="size-2 shrink-0 rounded-full bg-danger" />
                     {work.overdueCount} task{work.overdueCount === 1 ? "" : "s"} overdue
                   </Link>
                 )}
+                {/* An alert about state, not a second menu entry (A142/A143). */}
                 {!reportDone && (
-                  <Link href="/daily-report" className="flex items-center gap-3 rounded-2xl bg-warning-soft px-4 py-3 text-sm font-semibold text-tile-warning-fg">
+                  <Link href="/daily-report" data-cta className="flex items-center gap-3 rounded-2xl bg-warning-soft px-4 py-3 text-sm font-semibold text-tile-warning-fg">
                     <span className="size-2 shrink-0 rounded-full bg-warning" />
-                    Daily report not written
+                    Write today’s report
                   </Link>
                 )}
                 {work.overdueCount === 0 && reportDone && <p className="text-sm text-muted-foreground">Nothing needs your attention.</p>}

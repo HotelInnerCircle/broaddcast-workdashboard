@@ -9,6 +9,7 @@ import { navigationFor } from "@/config/navigation";
 import { unregisterPushDevice } from "@/lib/native";
 import { Avatar } from "@/components/ui/avatar";
 import { ThemeToggle } from "./theme-toggle";
+import { MobileCompanySwitcher } from "./company-switcher";
 import { api } from "@/lib/api/client";
 import { ProfileDetails, type Profile, type ReportingItem } from "@/components/profile/profile-details";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -51,6 +52,9 @@ export function ProfileView() {
             <Skeleton className="h-40 rounded-2xl" />
           </div>
         )}
+
+      {/* Only renders for people who exist in more than one company of a group (A-group). */}
+      <MobileCompanySwitcher />
 
       <div className="flex items-center justify-between rounded-2xl bg-card px-4 py-3 shadow-card ring-1 ring-border/50">
         <span className="text-[14px] font-medium">Appearance</span>

@@ -14,8 +14,9 @@ import { TodayOverview } from "@/components/dashboard/today-overview";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { SetupBanner } from "@/components/dashboard/setup-banner";
-import { WorkGateway, type GatewaySection } from "@/components/dashboard/work-gateway";
+import { WorkGateway } from "@/components/dashboard/work-gateway";
 import { navigationFor } from "@/config/navigation";
+import { ROADMAP_SECTIONS } from "@/config/roadmap";
 import { getCompany } from "@/services/companyService";
 
 export const metadata = { title: "Admin dashboard" };
@@ -41,26 +42,6 @@ export default async function AdminDashboardPage() {
     .map((g) => ({ ...g, items: g.items.filter((i) => i.href !== "/admin/dashboard") }))
     .filter((g) => g.items.length > 0);
 
-  /*
-   * What the owner's reference has and this does not, named rather than left
-   * out. A launcher that quietly omits things reads as a complete system, and
-   * then somebody plans a month around a report nobody has written. Greyed and
-   * unclickable is the honest version, and it doubles as the roadmap.
-   */
-  const extra: GatewaySection[] = [
-    { label: "Assets & uniform", items: [],
-      missing: ["Asset master", "Issue asset", "Issue branch asset", "Asset reports", "Issue ID card",
-        "Uniform master", "Uniform issue", "Uniform pending"] },
-    { label: "Statutory & books", items: [],
-      missing: ["TDS details", "TDS monthly", "TDS challan", "PF statement", "ESI statement",
-        "Salary heads", "Arrears", "Muster roll", "Full & final settlement", "Bank advice file"] },
-    { label: "Memo & requests", items: [],
-      missing: ["New joinee memo", "Expense memo", "Advance / penalty", "Indent request",
-        "Work from home request", "Background verification"] },
-    { label: "Swipe exceptions", items: [],
-      missing: ["Joined vs first swipe", "Absent but marked present", "Active but absent",
-        "Less work hours", "OD report"] },
-  ];
   const limit = stats.usage.plan?.limits?.users ?? null;
   // A81: the launcher, filtered by role and menu visibility inside the tile components.
   const tiles: LauncherTile[] = [
@@ -111,7 +92,7 @@ export default async function AdminDashboardPage() {
       */}
       <div className="mb-6 hidden md:block">
         <h2 className="mb-3 font-display text-[22px]">Everything in one place</h2>
-        <WorkGateway groups={navGroups} extra={extra} />
+        <WorkGateway groups={navGroups} extra={ROADMAP_SECTIONS} />
       </div>
       {!ctx.company!.setupCompleted && <SetupBanner />}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">

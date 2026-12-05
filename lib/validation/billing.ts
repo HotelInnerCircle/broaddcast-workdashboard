@@ -2,7 +2,9 @@ import { z } from "zod";
 import { objectId } from "./common";
 
 export const checkoutSchema = z.object({ planId: objectId, cycle: z.enum(["monthly", "yearly"]).default("monthly") });
-export const confirmSchema = z.object({ orderId: z.string().min(1), paymentId: z.string().min(1), signature: z.string().min(1), planId: objectId, cycle: z.enum(["monthly", "yearly"]).default("monthly") });
+// No planId or cycle: what the order bought is read from the BillingOrder
+// record written at checkout, never from the browser.
+export const confirmSchema = z.object({ orderId: z.string().min(1), paymentId: z.string().min(1), signature: z.string().min(1) });
 export const updatePlanSchema = z.object({
   limits: z.object({ users: z.number().int().min(-1), projects: z.number().int().min(-1), clients: z.number().int().min(-1), storageMB: z.number().int().min(-1) }).partial().optional(),
   price: z.number().min(0).optional(),

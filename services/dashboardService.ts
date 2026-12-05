@@ -113,6 +113,60 @@ export async function myWork(ctx: CompanyContext) {
 }
 
 /**
+ * What is waiting on this person's decision, counted the same way the screens
+ * that settle each thing count it - the swipe and leave numbers use the exact
+ * filter their "waiting on me" tabs use, so the badge on the dashboard and the
+ * list behind it can never disagree.
+ *
+ * Built for HR, whose day is mostly approvals, but written against the approval
+ * records rather than the role so the admin's dashboard could use it unchanged.
+ */
+export async function decisionsWaiting(ctx: CompanyContext) {
+  const { AttendanceSwipe } = await import("@/models/AttendanceSwipe");
+  const { LeaveRequest } = await import("@/models/LeaveRequest");
+  const { Payslip } = await import("@/models/Payslip");
+  const { CLOCKED_ROLES } = await import("@/lib/permissions");
+  const { periodFor } = await import("./payslipService");
+
+  // The same "waiting on me" shape as listSwipes / listLeave with mine=true:
+  // my own named step, or the HR step when my role is the one that settles it.
+  const settlesHrStep = ctx.role === "HR" || ctx.role === "COMPANY_ADMIN";
+  const waitingOnMe = {
+    status: "PENDING" as const,
+    $or: [
+      { "approvals.approverId": new Types.ObjectId(ctx.userId) },
+      ...(settlesHrStep ? [{ "approvals.step": "HR" as const }] : []),
+    ],
+  };
+
+  const scope = await employeeScopeFilter(ctx);
+  const period = await periodFor(ctx);
+  const { AdvanceRequest } = await import("@/models/AdvanceRequest");
+  const [swipes, leave, advances, faces, staff, slips] = await Promise.all([
+    scoped(AttendanceSwipe, ctx).countDocuments(waitingOnMe),
+    scoped(LeaveRequest, ctx).countDocuments(waitingOnMe),
+    // Advances skip the chain - money waits only on the payslips grant (A144).
+    settlesHrStep ? scoped(AdvanceRequest, ctx).countDocuments({ status: "PENDING" }) : Promise.resolve(0),
+    // Enrolments nobody has looked at (A120). Counted over everybody visible,
+    // the way the register counts them.
+    scoped(User, ctx).countDocuments({ $and: [scope, { archivedAt: null, status: { $ne: "deactivated" }, faceApproval: "pending" }] } as never),
+    // People the company staffs; the admin has no payslip of their own (A141).
+    scoped(User, ctx).find({ $and: [scope, { archivedAt: null, status: "active", role: { $in: CLOCKED_ROLES } }] } as never).select("_id").lean(),
+    scoped(Payslip, ctx).find({ period: period.key }).select("userId").lean(),
+  ]);
+  const paid = new Set(slips.map((s) => String(s.userId)));
+  return {
+    swipes,
+    leave,
+    advances,
+    faces,
+    payslipsMissing: staff.filter((p) => !paid.has(String(p._id))).length,
+    periodLabel: period.label,
+  };
+}
+export type DecisionsWaiting = Awaited<ReturnType<typeof decisionsWaiting>>;
+
+/**
  * Everybody's day, in one glance (A139).
  *
  * The admin does not swipe or run a stopwatch; what they do is look at who is

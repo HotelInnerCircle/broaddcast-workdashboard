@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { StatsCard } from "@/components/dashboard/stats-card";
 import { ActivityList } from "@/components/dashboard/activity-list";
 import { CompaniesTable } from "@/components/dashboard/companies-table";
+import { GroupAccess } from "@/components/super-admin/group-access";
 import { UsageBar } from "@/components/settings/subscription-view";
 import { formatDate } from "@/lib/utils/dates";
 
@@ -50,6 +51,7 @@ export default async function CompanyDetailPage({ params }: { params: Promise<{ 
               <UsageBar label="Storage" used={c.usage.usage.storageMB} limit={planLimits?.storageMB ?? -1} unit=" MB" />
             </CardContent>
           </Card>
+          <GroupAccess companyId={c.id} initialGroupId={c.groupId} />
           <Card>
             <CardHeader><CardTitle>Administrators</CardTitle></CardHeader>
             <CardContent className="pt-0">{c.admins.length === 0 ? <p className="text-sm text-muted-foreground">No admins.</p> : <ul className="space-y-2 text-sm">{c.admins.map((a) => <li key={a.id}><p className="font-medium">{a.name}</p><p className="text-xs text-muted-foreground">{a.email} - {a.status}</p></li>)}</ul>}</CardContent>

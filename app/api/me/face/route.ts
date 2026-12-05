@@ -1,7 +1,7 @@
 import { route, clientIp } from "@/lib/api/handler";
 import { ok } from "@/lib/api/response";
 import { Errors } from "@/lib/api/errors";
-import { requireCompanySession } from "@/lib/auth/context";
+import { requireCompanySession, requireHome } from "@/lib/auth/context";
 import { rateLimit } from "@/lib/rate-limit";
 import { enrolFace, forgetFace, faceStatus } from "@/services/faceService";
 
@@ -25,7 +25,9 @@ export const GET = route(async () => {
  */
 export const POST = route(async (req) => {
   const ctx = await requireCompanySession();
-  rateLimit(`face-enrol:${ctx.userId}`, 10, 60_000);
+  // A face is enrolled where the person is employed, not where they are visiting.
+  requireHome(ctx);
+  await rateLimit(`face-enrol:${ctx.userId}`, 10, 60_000);
 
   let samples: unknown;
   let consent = false;

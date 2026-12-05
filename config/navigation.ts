@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, ListChecks, FolderKanban, Building2, CalendarDays, Timer, Table2, CalendarCheck, Users, UsersRound,
-  ShieldCheck, MessageSquare, Fingerprint, ClipboardCheck, MapPin, CalendarClock, Palmtree, Bell, Megaphone, BarChart3, Clock, Briefcase, PieChart, Settings, CreditCard, Receipt, Globe, FileText, ScrollText, Eye, ClipboardList,
+  ShieldCheck, MessageSquare, Fingerprint, ClipboardCheck, MapPin, CalendarClock, Palmtree, Bell, Megaphone, BarChart3, Clock, Briefcase, PieChart, Settings, CreditCard, Receipt, Globe, FileText, ScrollText, Eye, ClipboardList, HandCoins,
 } from "lucide-react";
 import { can, onTheClock, type Action, type Resource } from "@/lib/permissions";
 import { ROLE_HOME, type Role } from "@/types";
@@ -82,6 +82,8 @@ export function navigationFor(role: Role, hidden: string[] = []): NavGroup[] {
       // A138: no "Salaries" entry. A salary is set where the person is - on their
       // own record, and while they are being added - not on a register of its own.
       { label: "Payroll", href: "/payroll/payslips", icon: FileText, permission: ["payslips", "view"] },
+      // A144: money requests are payroll's queue, so they live beside it.
+      { label: "Advances", href: "/payroll/advances", icon: HandCoins, permission: ["payslips", "update"] },
       { label: "Shifts & holidays", href: "/scheduling", icon: CalendarClock, permission: ["scheduling", "manage"] },
       { label: "Work sites", href: "/work-sites", icon: MapPin, permission: ["workSites", "manage"] },
       { label: "Settings", href: "/settings", icon: Settings, permission: ["companySettings", "view"] },

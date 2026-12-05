@@ -34,7 +34,7 @@ export function StatusTable({ rows, title = "Employee status", description }: { 
         ) : (
           <Table>
             <THead>
-              <TR><TH>Employee</TH><TH className="max-2xl:hidden">Role</TH><TH>Current client</TH><TH>Current project</TH><TH>Current task</TH><TH>Timer</TH><TH>Today</TH><TH>Status</TH><TH className="max-2xl:hidden">Last active</TH><TH /></TR>
+              <TR><TH>Employee</TH><TH className="max-2xl:hidden">Role</TH><TH>Current client</TH><TH>Current project</TH><TH>Current task</TH><TH>Timer</TH><TH>Today</TH><TH>Status</TH><TH className="max-2xl:hidden">Last active</TH></TR>
             </THead>
             <TBody>
               {rows.map((r) => {
@@ -55,7 +55,7 @@ export function StatusTable({ rows, title = "Employee status", description }: { 
                     <TD label="Today" className="tabular-nums">{r.todaySeconds ? formatDuration(r.todaySeconds) : "-"}</TD>
                     <TD label="Status"><span className="inline-flex items-center gap-1.5 text-xs font-medium"><StatusDot color={p.color} />{p.label}</span></TD>
                     <TD label="Last active" className="text-xs text-muted-foreground max-2xl:hidden"><RelativeTime value={r.lastActiveAt} /></TD>
-                    <TD hideOnMobile><Link href={`/employees/${r.id}`} className="text-xs text-primary hover:underline">View</Link></TD>
+                    {/* A143: the name in the first column is already this link. */}
                   </TR>
                 );
               })}

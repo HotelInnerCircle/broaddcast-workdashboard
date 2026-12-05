@@ -130,6 +130,16 @@ export function DeleteCompanyDialog({ company, open, onOpenChange, onDeleted }: 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && close()}>
       <DialogContent title="Delete company" description="This permanently removes the company, every user, session, client, project, task, time entry, message and uploaded file. It cannot be undone.">
+        {/* The copy in hand before the irreversible step - and the departing client's data is theirs to take. */}
+        {company && (
+          <p className="text-sm text-muted-foreground">
+            Before deleting, you can{" "}
+            <a href={`/api/super-admin/companies/${company.id}/export`} download className="font-semibold text-primary hover:underline">
+              download everything as JSON
+            </a>{" "}
+            - for your records, or to hand to the client.
+          </p>
+        )}
         <Field label={`Type "${company?.name ?? ""}" to confirm`} htmlFor="dc-confirm"><Input id="dc-confirm" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" placeholder={company?.name} /></Field>
         <DialogFooter>
           <Button variant="outline" onClick={close}>Cancel</Button>

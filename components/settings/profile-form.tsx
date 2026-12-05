@@ -15,12 +15,13 @@ import { api, ClientApiError } from "@/lib/api/client";
 import { useAuth } from "@/hooks/useAuth";
 import { changePasswordSchema } from "@/lib/validation/auth";
 import { personName } from "@/lib/validation/common";
+import { TwoFactorCard } from "@/components/settings/two-factor-card";
 
 const profileSchema = z.object({ name: personName, phone: z.string().max(30).optional() });
 type ProfileInput = z.infer<typeof profileSchema>;
 type PasswordFormInput = z.infer<typeof changePasswordSchema>;
 
-export function ProfileForm({ phone }: { phone: string | null }) {
+export function ProfileForm({ phone, totpEnabled }: { phone: string | null; totpEnabled: boolean }) {
   const me = useAuth();
   const router = useRouter();
   const { theme, setTheme } = useTheme();
@@ -72,6 +73,7 @@ export function ProfileForm({ phone }: { phone: string | null }) {
           <CardFooter className="justify-end"><Button type="submit" variant="outline" loading={pw.formState.isSubmitting}>Change password</Button></CardFooter>
         </Card>
       </form>
+      <TwoFactorCard initialEnabled={totpEnabled} />
     </div>
   );
 }

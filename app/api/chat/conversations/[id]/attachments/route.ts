@@ -4,7 +4,7 @@ import { created } from "@/lib/api/response";
 import { Errors } from "@/lib/api/errors";
 import { requirePermission } from "@/lib/auth/context";
 import { storage, validateUpload, sniffMatches, imageSize } from "@/lib/storage";
-import { sendMessage } from "@/services/chatService";
+import { sendMessage, getAccessibleConversation } from "@/services/chatService";
 import { checkLimit } from "@/lib/limits";
 
 /** At most this many files in one message - the picker stops the user long before the server has to. */
@@ -17,6 +17,13 @@ const MAX_FILES = 10;
 export const POST = route(async (req, { params }) => {
   const ctx = await requirePermission("chat", "create");
   const { id } = await params;
+  /*
+   * Membership first, bytes second. sendMessage checks it too, but that runs
+   * after the loop below has already written to storage - and outside the
+   * cleanup catch - so a non-member (or a junk id, which also goes into the
+   * storage key) could park unlimited orphaned files under the company prefix.
+   */
+  await getAccessibleConversation(ctx, id);
   const form = await req.formData();
   const files = form.getAll("files").concat(form.getAll("file")).filter((f): f is File => f instanceof File);
   if (files.length === 0) throw Errors.bad("FILE_REQUIRED", "Attach a file");

@@ -33,7 +33,7 @@ export const GET = route(async (req) => {
 /** Upload a payslip. Multipart, because it is a file. */
 export const POST = route(async (req) => {
   const ctx = await requirePermission("payslips", "create");
-  rateLimit(`payslip:${ctx.userId}`, 60, 60_000);
+  await rateLimit(`payslip:${ctx.userId}`, 60, 60_000);
   const form = await req.formData();
   const file = form.get("file");
   if (!(file instanceof File)) throw Errors.bad("FILE_REQUIRED", "Choose a payslip file");

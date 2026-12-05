@@ -1,5 +1,14 @@
 import { brand } from "@/config/brand";
 
+/*
+ * Every user-supplied value is escaped before it meets the HTML. Names and
+ * company names are typed by people: unescaped, somebody who sets their display
+ * name to `<a href=...>` injects working links into invitation and reset mail
+ * sent from this domain - phishing with our own letterhead.
+ */
+const esc = (v: string | number) =>
+  String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
+
 function layout(title: string, body: string) {
   return `<!doctype html><html><body style="margin:0;background:#f8fafc;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a">
 <table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 16px"><tr><td align="center">
@@ -19,11 +28,28 @@ export function inviteEmail(p: { companyName: string; inviterName: string; role:
   return {
     subject: `${p.inviterName} invited you to join ${p.companyName} on ${brand.name}`,
     html: layout(
-      `You have been invited to ${p.companyName}`,
-      `<p>${p.inviterName} invited you to join <strong>${p.companyName}</strong> as <strong>${p.role}</strong>.</p>
-       <p>Set your name and password to activate your account. This link expires in ${p.expiresInDays} days.</p>${button(p.link, "Accept invitation")}`,
+      `You have been invited to ${esc(p.companyName)}`,
+      `<p>${esc(p.inviterName)} invited you to join <strong>${esc(p.companyName)}</strong> as <strong>${esc(p.role)}</strong>.</p>
+       <p>Set your name and password to activate your account. This link expires in ${esc(p.expiresInDays)} days.</p>${button(p.link, "Accept invitation")}`,
     ),
     text: `${p.inviterName} invited you to join ${p.companyName} on ${brand.name} as ${p.role}. Accept here (expires in ${p.expiresInDays} days): ${p.link}`,
+  };
+}
+
+/**
+ * A decision landing in someone's inbox: leave approved, advance turned down.
+ * One template for all of them - the headline is the decision, the detail is
+ * one sentence, and the button opens the app on the page where it lives.
+ * Everything interpolated is user-typed (names, notes), so everything is escaped.
+ */
+export function decisionEmail(p: { name: string; headline: string; detail: string; link: string }) {
+  return {
+    subject: `${p.headline} - ${brand.name}`,
+    html: layout(
+      esc(p.headline),
+      `<p>Hi ${esc(p.name)},</p><p>${esc(p.detail)}</p>${button(p.link, `Open ${brand.name}`)}`,
+    ),
+    text: `Hi ${p.name}, ${p.detail} See it here: ${p.link}`,
   };
 }
 
@@ -32,7 +58,7 @@ export function passwordResetEmail(p: { name: string; link: string }) {
     subject: `Reset your ${brand.name} password`,
     html: layout(
       "Reset your password",
-      `<p>Hi ${p.name},</p><p>We received a request to reset your password. The link below is valid for 1 hour and can be used once.</p>${button(p.link, "Reset password")}`,
+      `<p>Hi ${esc(p.name)},</p><p>We received a request to reset your password. The link below is valid for 1 hour and can be used once.</p>${button(p.link, "Reset password")}`,
     ),
     text: `Hi ${p.name}, reset your ${brand.name} password (valid for 1 hour): ${p.link}`,
   };

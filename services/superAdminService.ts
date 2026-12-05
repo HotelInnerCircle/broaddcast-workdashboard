@@ -120,6 +120,7 @@ export async function companyDetail(ctx: SessionContext, companyId: string, ip: 
   const plan = company.planId && typeof company.planId === "object" && "name" in company.planId ? (company.planId as unknown as { _id: unknown; name: string; price: number }) : null;
   return {
     id: String(company._id), name: company.name, slug: company.slug, status: company.status, timezone: company.timezone, currency: company.currency, createdAt: company.createdAt, suspendedAt: company.suspendedAt ?? null, suspendReason: company.suspendReason ?? null,
+    groupId: company.groupId ? String(company.groupId) : null,
     plan: plan ? { id: String(plan._id), name: plan.name, price: plan.price } : null, planId: plan ? String(plan._id) : null, users, usage,
     subscription: sub ? { status: sub.status, billingCycle: sub.billingCycle, currentPeriodEnd: sub.currentPeriodEnd, provider: sub.provider, payments: sub.payments.length } : null,
     admins: admins.map((a) => ({ id: String(a._id), name: a.name, email: a.email, status: a.status })),
@@ -203,6 +204,30 @@ export async function createCompany(ctx: SessionContext, input: CreateCompanyInp
  * session, pending invites, the subscription and the uploaded files are removed. The audit trail is
  * append-only and is kept (it is the only record that the company existed).
  */
+/**
+ * Everything a tenant owns, as one JSON document (A-offboarding).
+ *
+ * This exists for two moments: a client leaving (their data is theirs to take)
+ * and the moment before deleteCompany (an irreversible delete deserves a copy
+ * in hand). Sessions are skipped - login tokens are ephemeral secrets, not
+ * business records - and credential fields (password hash, TOTP secret, face
+ * descriptor) never leave the database because their schemas are select:false.
+ * Uploaded files are not inlined; the export carries their storage keys.
+ */
+export async function exportCompany(ctx: SessionContext, companyId: string, ip: string | null) {
+  const company = Types.ObjectId.isValid(companyId) ? await Company.findById(companyId).lean() : null;
+  if (!company) throw Errors.notFound("Company");
+  const cid = company._id;
+  const collections: Record<string, unknown[]> = {};
+  for (const [name, model] of Object.entries(TENANT_MODELS)) {
+    if (name === "sessions") continue;
+    collections[name] = await (model as Model<unknown>).find({ companyId: cid }).setOptions(unscopedOptions).lean();
+  }
+  const auditLog = await AuditLog.find({ companyId: cid }).sort({ createdAt: 1 }).lean();
+  await audit({ ctx, companyId: cid, entity: "company", entityId: cid, action: "company.exported", summary: `${ctx.name} exported all data of company "${company.name}"`, crossTenant: true, ip });
+  return { exportedAt: new Date().toISOString(), company, collections, auditLog };
+}
+
 export async function deleteCompany(ctx: SessionContext, companyId: string, confirmName: string, ip: string | null) {
   const company = Types.ObjectId.isValid(companyId) ? await Company.findById(companyId).lean() : null;
   if (!company) throw Errors.notFound("Company");
@@ -212,6 +237,13 @@ export async function deleteCompany(ctx: SessionContext, companyId: string, conf
   await invalidateCompanySessions(cid);
   const userIds = (await User.find({ companyId: cid }).select("_id").lean()).map((u) => u._id);
   await PasswordResetToken.deleteMany({ userId: { $in: userIds } });
+  // Cross-company access dies with the company, in both directions: grants into
+  // it, and its own people's grants into the sister companies.
+  const { CompanyMembership } = await import("@/models/CompanyMembership");
+  await Promise.all([
+    CompanyMembership.deleteMany({ companyId: cid }),
+    CompanyMembership.deleteMany({ userId: { $in: userIds } }),
+  ]);
   const counts: Record<string, number> = {};
   for (const [name, model] of Object.entries(TENANT_MODELS)) {
     const r = await (model as Model<unknown>).deleteMany({ companyId: cid }).setOptions(unscopedOptions);

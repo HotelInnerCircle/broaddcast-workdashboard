@@ -37,7 +37,8 @@ const AttendanceSwipeSchema = new Schema(
     at: { type: Date, required: true },
 
     /** Storage key. Objects are private, so a signed URL is minted per read, as chat does. */
-    photoKey: { type: String, required: true },
+    /** Required at creation; nulled later by the retention sweep, which deletes the picture but keeps the swipe. */
+    photoKey: { type: String, default: null },
 
     lat: { type: Number, required: true },
     lng: { type: Number, required: true },

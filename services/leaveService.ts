@@ -327,6 +327,12 @@ export async function decideLeave(
       link: "/leave",
       actorId: ctx.userId,
     });
+    const { emailDecision } = await import("@/lib/email/decision");
+    emailDecision(String(doc.userId), {
+      headline: doc.status === "APPROVED" ? "Your leave was approved" : "Your leave was not approved",
+      detail: `Your ${LEAVE_TYPE_LABEL[doc.type as LeaveType]} from ${doc.startDate} to ${doc.endDate} was ${doc.status.toLowerCase()} by ${ctx.name}.${input.note ? ` Note: "${input.note}"` : ""}`,
+      path: "/leave",
+    });
   }
 
   await audit({ ctx, companyId: ctx.companyId, entity: "leaveRequest", entityId: doc._id, action: `leave.${input.decision.toLowerCase()}`,

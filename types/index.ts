@@ -31,6 +31,13 @@ export interface SessionContext {
   employeeCode: string | null;
   teamId: string | null;
   managerId: string | null;
+  /**
+   * True while this session is acting in a sister company through a
+   * CompanyMembership (A-group) rather than in the person's own. Everything is
+   * scoped to the visited company; what visiting forbids is work *about
+   * oneself* - swiping, timers, reports - which belongs to the employer.
+   */
+  visiting?: boolean;
   company: {
     id: string;
     name: string;
@@ -107,7 +114,7 @@ export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
 /** Presence colours (spec 7.6). */
 export type Presence = "working" | "break" | "online" | "offline";
 
-export const NOTIFICATION_TYPES = ["TASK_ASSIGNED", "TASK_COMPLETED", "TASK_OVERDUE", "TASK_COMMENT", "MENTION", "MESSAGE", "PROJECT_UPDATE", "DEADLINE", "TIMER", "ANNOUNCEMENT", "DAILY_REPORT", "ATTENDANCE_SWIPE", "FACE_APPROVED", "FACE_REJECTED"] as const;
+export const NOTIFICATION_TYPES = ["TASK_ASSIGNED", "TASK_COMPLETED", "TASK_OVERDUE", "TASK_COMMENT", "MENTION", "MESSAGE", "PROJECT_UPDATE", "DEADLINE", "TIMER", "ANNOUNCEMENT", "DAILY_REPORT", "ATTENDANCE_SWIPE", "FACE_APPROVED", "FACE_REJECTED", "PAYROLL_DUE", "ADVANCE"] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 export const CONVERSATION_TYPES = ["dm", "team", "project", "channel"] as const;

@@ -10,10 +10,32 @@ import { ApiError } from "@/lib/api/errors";
 
 export type LimitKey = "users" | "projects" | "clients" | "storage";
 
+/** Unpaid invoices get a week before the limits tighten, not an instant cut-off. */
+export const EXPIRY_GRACE_MS = 7 * 86_400_000;
+
+/** The one definition of "this paid subscription no longer counts" - limits and the billing screen must agree on it. */
+export function subscriptionLapsed(sub: { status: string; currentPeriodEnd: Date } | null): boolean {
+  return !sub || sub.status === "cancelled" || sub.currentPeriodEnd.getTime() + EXPIRY_GRACE_MS < Date.now();
+}
+
 async function planFor(cid: Types.ObjectId) {
   const company = await Company.findById(cid).select("planId name").lean();
   if (!company) throw new ApiError(404, "COMPANY_NOT_FOUND", "Company not found");
-  return company.planId ? await Plan.findById(company.planId).lean() : await Plan.findOne({ isDefault: true }).lean();
+  const plan = company.planId ? await Plan.findById(company.planId).lean() : await Plan.findOne({ isDefault: true }).lean();
+  /*
+   * A paid plan is only as good as its current period. `currentPeriodEnd` was
+   * written on every payment and then read by nothing, so one payment bought a
+   * plan forever. Past the period end plus a week of grace - or with the
+   * subscription cancelled, or with no subscription record at all - the limits
+   * fall back to the default plan. Free and default plans never expire, and the
+   * data itself is never touched: only how much more can be created.
+   */
+  if (plan && !plan.isDefault && plan.price > 0) {
+    const { Subscription } = await import("@/models/Subscription");
+    const sub = await Subscription.findOne({ companyId: cid }).select("status currentPeriodEnd").lean();
+    if (subscriptionLapsed(sub)) return (await Plan.findOne({ isDefault: true }).lean()) ?? plan;
+  }
+  return plan;
 }
 
 /** Storage = bytes of task + chat attachments (company logo excluded), reported in MB. */

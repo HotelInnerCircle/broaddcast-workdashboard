@@ -37,6 +37,8 @@ export const updateCompanySchema = z.object({
     TEAM_LEAD: z.array(z.string()).max(60),
     EMPLOYEE: z.array(z.string()).max(60),
   }).partial().optional(),
+  /** Admins and HR must have an authenticator app before they can work. */
+  require2fa: z.boolean().optional(),
   setupCompleted: z.boolean().optional(),
 });
 export type UpdateCompanyInput = z.infer<typeof updateCompanySchema>;
@@ -84,3 +86,13 @@ export type CreateCompanyInput = z.infer<typeof createCompanySchema>;
 
 /** Deleting a company is irreversible: the caller must type the exact company name (A55). */
 export const deleteCompanySchema = z.object({ confirmName: z.string().trim().min(1, "Type the company name to confirm") });
+
+/* --- Company groups and cross-company access (A-group) --- */
+export const createGroupSchema = z.object({ name: z.string().trim().min(2, "Group name is too short").max(120) });
+export const setGroupSchema = z.object({ groupId: z.string().regex(/^[a-f\d]{24}$/i).nullable() });
+export const grantMembershipSchema = z.object({
+  email,
+  role: z.enum(["COMPANY_ADMIN", "HR"]),
+});
+/** null switches back to the person's own company. */
+export const switchCompanySchema = z.object({ companyId: z.string().regex(/^[a-f\d]{24}$/i).nullable() });

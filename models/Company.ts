@@ -117,6 +117,15 @@ const CompanySchema = new Schema(
       TEAM_LEAD: { type: [String], default: [] },
       EMPLOYEE: { type: [String], default: [] },
     },
+    /**
+     * Require two-factor authentication from the accounts that can read
+     * everybody's salaries and change everybody's records: the admin and HR.
+     * Off by default - flipping it on locks those people out of everything but
+     * the setup screen until each has enrolled an authenticator app.
+     */
+    require2fa: { type: Boolean, default: false },
+    /** The family this company belongs to (A-group), or null for a standalone one. Gates cross-company memberships; changes nothing else. */
+    groupId: { type: Schema.Types.ObjectId, ref: "CompanyGroup", default: null, index: true },
     status: { type: String, enum: COMPANY_STATUSES, default: "active", index: true },
     planId: { type: Schema.Types.ObjectId, ref: "Plan", default: null },
     setupCompleted: { type: Boolean, default: false },

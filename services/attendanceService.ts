@@ -112,6 +112,9 @@ export async function listAttendance(ctx: CompanyContext, q: { from: string; to:
 /** Leave is set manually by an admin/manager (spec 7.5, no request workflow). */
 export async function setLeave(ctx: CompanyContext, input: { userId: string; date: string; note?: string | null }, ip: string | null) {
   const id = await requireVisibleEmployee(ctx, input.userId);
+  // Payroll reads these records, so marking your own day is deciding your own
+  // pay - the same self-block leave and swipe decisions already have.
+  if (String(id) === ctx.userId && ctx.role !== "COMPANY_ADMIN") throw Errors.forbidden("You cannot mark your own day - somebody else must do it");
   const user = await scoped(User, ctx).findOne({ _id: id, archivedAt: null }).select("name").lean();
   if (!user) throw Errors.notFound("Employee");
   const rec = await scoped(Attendance, ctx).findOneAndUpdate(
@@ -258,6 +261,10 @@ export async function settleDay(
   ip: string | null,
 ) {
   const id = await requireVisibleEmployee(ctx, input.userId);
+  // A settled day wins over the swipes and feeds payroll, so settling your own
+  // month is writing your own pay. The admin is exempt the way they are for
+  // setLeave: they are not on the clock, and somebody must be able to settle HR's days.
+  if (String(id) === ctx.userId && ctx.role !== "COMPANY_ADMIN") throw Errors.forbidden("You cannot settle your own day - somebody else must do it");
   const note = input.note.trim();
   if (!note) throw Errors.bad("NOTE_REQUIRED", "Say why this day is being changed - it is what somebody will read months from now.");
 

@@ -120,6 +120,8 @@ export async function enrolFace(
 /** Forget an enrolled face. Kept simple and always available: it is their data. */
 export async function forgetFace(ctx: CompanyContext, userId: string | null, ip: string | null) {
   const target = userId ?? ctx.userId;
+  // A malformed id is a 404, not an unhandled cast error turned 500.
+  if (!Types.ObjectId.isValid(target)) throw Errors.notFound("Employee");
   if (target !== ctx.userId && ctx.role !== "COMPANY_ADMIN" && ctx.role !== "HR") {
     throw Errors.forbidden("Only HR can remove somebody else's face");
   }
@@ -246,7 +248,11 @@ export async function decideEnrolment(
 ) {
   if (!Types.ObjectId.isValid(userId)) throw Errors.notFound("Employee");
   const _id = new Types.ObjectId(userId);
-  const user = await scoped(User, ctx).findOne({ _id }).select("name faceApproval facePhotoKey").lean();
+  // Inside the decider's people scope, like every other people-shaped write. A
+  // manager with employees:update could otherwise approve - or reject - a face
+  // for anyone in the company, not just their own reports.
+  const { employeeScopeFilter } = await import("./scope");
+  const user = await scoped(User, ctx).findOne({ $and: [await employeeScopeFilter(ctx), { _id }] } as never).select("name faceApproval facePhotoKey").lean();
   if (!user) throw Errors.notFound("Employee");
 
   // Nobody approves their own face. The point is a second pair of eyes, and one
@@ -337,8 +343,15 @@ export async function enrolFaceFor(
     throw Errors.bad("USE_YOUR_OWN", "Enrol your own face from your profile - somebody else approves it.");
   }
 
+  /*
+   * Scope-checked, because this path is approved on the spot: whoever can call
+   * it can mint a face the doors will trust. Unscoped, any manager could enrol
+   * *their own* face against a colleague anywhere in the company and then clock
+   * in as them at a door device.
+   */
+  const { employeeScopeFilter } = await import("./scope");
   const target = await scoped(User, ctx)
-    .findOne({ _id: new Types.ObjectId(targetUserId), archivedAt: null })
+    .findOne({ $and: [await employeeScopeFilter(ctx), { _id: new Types.ObjectId(targetUserId), archivedAt: null }] } as never)
     .select("name employeeCode facePhotoKey").lean();
   if (!target) throw Errors.notFound("Employee");
 

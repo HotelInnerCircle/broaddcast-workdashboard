@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
 import {
-  BarChart3, Building2, CalendarCheck, CalendarDays, FileText, FolderKanban, ListChecks,
-  MessageSquare, Settings, Table2, Timer, Users, UsersRound, Palmtree, Fingerprint,
+  BarChart3, Building2, CalendarCheck, CalendarClock, CalendarDays, ClipboardCheck, FileText, FolderKanban, ListChecks,
+  MapPin, MessageSquare, Receipt, Settings, Table2, Timer, Users, UsersRound, Palmtree, Fingerprint,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { navigationFor } from "@/config/navigation";
@@ -19,6 +19,7 @@ export const TILE_ICONS = {
   report: FileText, chat: MessageSquare, projects: FolderKanban, calendar: CalendarDays,
   reports: BarChart3, people: Users, teams: UsersRound, clients: Building2, settings: Settings,
   leave: Palmtree, swipe: Fingerprint,
+  approvals: ClipboardCheck, payroll: Receipt, sites: MapPin, shifts: CalendarClock,
 } as const;
 export type TileIcon = keyof typeof TILE_ICONS;
 

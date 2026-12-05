@@ -31,7 +31,7 @@ export const POST = route(async (req) => {
 
   // Keyed by device: a door with a queue of people is busy, but a device sending
   // hundreds a minute is broken or being played with.
-  rateLimit(`kiosk:${device.deviceId}`, 60, 60_000);
+  await rateLimit(`kiosk:${device.deviceId}`, 60, 60_000);
 
   const form = await req.formData();
   const photo = form.get("photo");
@@ -57,7 +57,13 @@ export const POST = route(async (req) => {
      * somebody standing at an angle. The screen says so and resets, and nothing
      * is recorded - a swipe against nobody is worse than no swipe.
      */
-    return ok({ recognised: false, reason: found.reason, distance: found.distance, margin: found.margin });
+    /*
+     * Only "no". The reply used to include the match distance and margin, which
+     * let anyone holding a leaked token tune a fabricated descriptor guess by
+     * guess until it crossed the threshold - a hill-climbing oracle against the
+     * face check. The screen needs nothing but the fact.
+     */
+    return ok({ recognised: false, reason: found.reason });
   }
 
   const result = await swipeAtDoor(device, found.user.id, photo, { live, distance: found.distance, takenAt, clientRef }, clientIp(req));

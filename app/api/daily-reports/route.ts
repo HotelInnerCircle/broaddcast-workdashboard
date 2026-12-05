@@ -1,6 +1,6 @@
 import { route, clientIp } from "@/lib/api/handler";
 import { ok, parseBody, parseQuery } from "@/lib/api/response";
-import { requirePermission } from "@/lib/auth/context";
+import { requirePermission, requireHome } from "@/lib/auth/context";
 import { dailyReportQuerySchema, dailyReportSchema } from "@/lib/validation/reports";
 import { listDailyReports, submitDailyReport, hasProofAlready } from "@/services/dailyReportService";
 import { companyClock } from "@/lib/time/company-clock";
@@ -22,6 +22,8 @@ export const GET = route(async (req) => {
  */
 export const POST = route(async (req) => {
   const ctx = await requirePermission("dailyReports", "create");
+  // A day's report is written for the employer, not the sister company being visited.
+  requireHome(ctx);
   const multipart = await readProof(req, ctx.companyId, "dailyReport");
   const required = await proofRequired(ctx.companyId, "dailyReport");
   const ip = clientIp(req);

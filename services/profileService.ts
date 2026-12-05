@@ -8,6 +8,7 @@ import { Team } from "@/models/Team";
 import { Company } from "@/models/Company";
 import { AttendanceSwipe } from "@/models/AttendanceSwipe";
 import { LeaveRequest } from "@/models/LeaveRequest";
+import { AdvanceRequest } from "@/models/AdvanceRequest";
 import { LEAVE_TYPE_LABEL, ROLE_LABEL, type LeaveType, type Role } from "@/types";
 import type { CompanyContext } from "@/lib/auth/context";
 
@@ -64,7 +65,7 @@ export async function getProfile(ctx: CompanyContext, userId?: string): Promise<
   };
 }
 
-export interface ReportingItem { userId: string; userName: string; kind: "Swipes" | "Leave Request"; count: number; href: string }
+export interface ReportingItem { userId: string; userName: string; kind: "Swipes" | "Advance Request" | "Leave Request"; count: number; href: string }
 
 /**
  * The reporting list (A93): what is sitting on this person's desk, by whose it is.
@@ -82,12 +83,15 @@ export async function reportingList(ctx: CompanyContext): Promise<ReportingItem[
     ? { $or: [{ "approvals.approverId": me }, { "approvals.step": "HR" }] }
     : { "approvals.approverId": me };
 
-  const [swipes, leave] = await Promise.all([
+  // Advances skip the chain: money is payroll's call, so they only ever wait
+  // on the payslips grant - HR and the admin - never on a lead or manager.
+  const [swipes, advances, leave] = await Promise.all([
     scoped(AttendanceSwipe, ctx).find({ status: "PENDING", ...waiting } as never).select("userId").lean(),
+    settles ? scoped(AdvanceRequest, ctx).find({ status: "PENDING" }).select("userId").lean() : Promise.resolve([]),
     scoped(LeaveRequest, ctx).find({ status: "PENDING", ...waiting } as never).select("userId type").lean(),
   ]);
 
-  const ids = [...new Set([...swipes, ...leave].map((r) => String(r.userId)))];
+  const ids = [...new Set([...swipes, ...advances, ...leave].map((r) => String(r.userId)))];
   if (!ids.length) return [];
   const people = await scoped(User, ctx).find({ _id: { $in: ids.map((i) => new Types.ObjectId(i)) } }).select("name").lean();
   const names = new Map(people.map((p) => [String(p._id), p.name as string]));
@@ -98,7 +102,9 @@ export async function reportingList(ctx: CompanyContext): Promise<ReportingItem[
     for (const r of rows) by.set(String(r.userId), (by.get(String(r.userId)) ?? 0) + 1);
     for (const [uid, count] of by) out.push({ userId: uid, userName: names.get(uid) ?? "Unknown", kind, count, href });
   };
+  // Screen order (A144): swipes, then advances, then leave - most perishable first.
   tally(swipes, "Swipes", "/attendance/swipes");
+  tally(advances, "Advance Request", "/payroll/advances");
   tally(leave, "Leave Request", "/leave");
   return out;
 }

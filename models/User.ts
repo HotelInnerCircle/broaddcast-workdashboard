@@ -12,6 +12,15 @@ const UserSchema = new Schema(
     name: { type: String, required: true, trim: true, maxlength: 120 },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     passwordHash: { type: String, default: null, select: false },
+    /**
+     * TOTP second factor. The secret is written at setup but only counts once
+     * `totpEnabled` is true - which the person proves by typing a working code,
+     * so nobody locks themselves out by enabling 2FA for an app that never
+     * scanned the secret. Not selected by default, same reasoning as the
+     * password hash: it IS a credential.
+     */
+    totpSecret: { type: String, default: null, select: false },
+    totpEnabled: { type: Boolean, default: false },
     role: { type: String, enum: ROLES, required: true, index: true },
     companyId: { type: Schema.Types.ObjectId, ref: "Company", default: null, index: true },
     teamId: { type: Schema.Types.ObjectId, ref: "Team", default: null },

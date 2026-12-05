@@ -7,6 +7,8 @@ import { connectDB } from "@/lib/db/connect";
 import { User } from "@/models/User";
 import { Company } from "@/models/Company";
 import { verifyPassword } from "@/lib/auth/password";
+import { verifyTotp } from "@/lib/auth/totp";
+import { rateLimit } from "@/lib/rate-limit";
 import { createSession, deleteSession, resolveSession, SESSION_MAX_AGE_SEC } from "@/lib/auth/session-service";
 import { sessionCookieName } from "@/lib/auth/cookies";
 
@@ -20,8 +22,12 @@ import { sessionCookieName } from "@/lib/auth/cookies";
 export class InvalidCredentialsError extends CredentialsSignin { code = "invalid_credentials"; }
 export class CompanySuspendedError extends CredentialsSignin { code = "company_suspended"; }
 export class AccountInactiveError extends CredentialsSignin { code = "account_inactive"; }
+export class TooManyAttemptsError extends CredentialsSignin { code = "too_many_attempts"; }
+/** Password was right, but the account has 2FA on and no (or a wrong) code came with it. */
+export class TotpRequiredError extends CredentialsSignin { code = "totp_required"; }
+export class TotpInvalidError extends CredentialsSignin { code = "totp_invalid"; }
 
-const credentialsSchema = z.object({ email: z.string().email(), password: z.string().min(1) });
+const credentialsSchema = z.object({ email: z.string().email(), password: z.string().min(1), totp: z.string().optional() });
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   secret: env.AUTH_SECRET,
@@ -50,9 +56,31 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       async authorize(raw) {
         const parsed = credentialsSchema.safeParse(raw);
         if (!parsed.success) throw new InvalidCredentialsError();
+        /*
+         * Throttled per account as well as per IP. The IP limit (in the route)
+         * is a speed bump an attacker resets with a spoofed header or a new
+         * instance; this one follows the account being guessed at, wherever the
+         * guesses come from.
+         */
         await connectDB();
-        const user = await User.findOne({ email: parsed.data.email.toLowerCase() }).select("+passwordHash").lean();
-        if (!user || !(await verifyPassword(parsed.data.password, user.passwordHash))) throw new InvalidCredentialsError();
+        try { await rateLimit(`login:${parsed.data.email.toLowerCase()}`, 10, 15 * 60_000); }
+        catch { throw new TooManyAttemptsError(); }
+        const user = await User.findOne({ email: parsed.data.email.toLowerCase() }).select("+passwordHash +totpSecret").lean();
+        // verifyPassword always runs - against a dummy hash when the account
+        // does not exist - so timing does not reveal which emails are real.
+        const passwordOk = await verifyPassword(parsed.data.password, user?.passwordHash ?? null);
+        if (!user || !passwordOk) throw new InvalidCredentialsError();
+        /*
+         * Second factor, only after the password held: asking for a code on a
+         * wrong password would itself reveal which accounts have 2FA on. The
+         * per-account limiter above also covers code guessing - 10 tries per
+         * quarter hour against a million codes.
+         */
+        if (user.totpEnabled && user.totpSecret) {
+          const code = parsed.data.totp?.trim();
+          if (!code) throw new TotpRequiredError();
+          if (!verifyTotp(user.totpSecret, code)) throw new TotpInvalidError();
+        }
         if (user.status !== "active" || user.archivedAt) throw new AccountInactiveError();
         if (user.role !== "SUPER_ADMIN") {
           const company = user.companyId ? await Company.findById(user.companyId).select("status").lean() : null;
@@ -70,7 +98,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         try {
           const h = await headers();
           userAgent = h.get("user-agent");
-          ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+          // Last entry, like clientIp(): the first is client-chosen, and a
+          // session row recording an attacker-typed address is worse than none.
+          const fwd = h.get("x-forwarded-for")?.split(",") ?? [];
+          ip = h.get("x-real-ip")?.trim() ?? (fwd.length ? fwd[fwd.length - 1].trim() : null);
         } catch { /* not in a request scope */ }
         await connectDB();
         const sid = await createSession(user.id, user.companyId ?? null, { userAgent, ip });

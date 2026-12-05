@@ -14,7 +14,7 @@ import { formatDate, formatDateTime } from "@/lib/utils/dates";
 import { cn } from "@/lib/utils/cn";
 
 export interface PlanDto { id: string; name: string; limits: { users: number; projects: number; clients: number; storageMB: number }; features: string[]; price: number; yearlyPrice: number; currency: string; isDefault: boolean }
-interface SubDto { plan: PlanDto | null; usage: { users: number; projects: number; clients: number; storageMB: number }; subscription: { id: string; status: string; billingCycle: string; currentPeriodStart: string; currentPeriodEnd: string; provider: string; payments: { id: string; provider: string; orderId: string | null; paymentId: string | null; amount: number; currency: string; periodStart: string; periodEnd: string; note: string | null; createdAt: string }[] } | null; billing: { provider: string; enabled: boolean; supportEmail: string } }
+interface SubDto { plan: PlanDto | null; lapsed?: boolean; usage: { users: number; projects: number; clients: number; storageMB: number }; subscription: { id: string; status: string; billingCycle: string; currentPeriodStart: string; currentPeriodEnd: string; provider: string; payments: { id: string; provider: string; orderId: string | null; paymentId: string | null; amount: number; currency: string; periodStart: string; periodEnd: string; note: string | null; createdAt: string }[] } | null; billing: { provider: string; enabled: boolean; supportEmail: string } }
 interface CheckoutDto { free: boolean; planId?: string; order?: { orderId: string; amount: number; currency: string; keyId: string }; plan?: PlanDto; cycle?: "monthly" | "yearly"; prefill?: { name: string; email: string } }
 declare global { interface Window { Razorpay?: new (opts: Record<string, unknown>) => { open: () => void } } }
 
@@ -57,7 +57,7 @@ export function SubscriptionView() {
         key: r.order.keyId, amount: Math.round(r.order.amount * 100), currency: r.order.currency, order_id: r.order.orderId,
         name: "WorkPulse", description: `${plan.name} plan (${cycle})`, prefill: r.prefill,
         handler: async (resp: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
-          try { await api("/api/billing/confirm", { method: "POST", json: { orderId: resp.razorpay_order_id, paymentId: resp.razorpay_payment_id, signature: resp.razorpay_signature, planId: plan.id, cycle } }); toast.success(`Welcome to ${plan.name}!`); await load(); }
+          try { await api("/api/billing/confirm", { method: "POST", json: { orderId: resp.razorpay_order_id, paymentId: resp.razorpay_payment_id, signature: resp.razorpay_signature } }); toast.success(`Welcome to ${plan.name}!`); await load(); }
           catch (e) { toast.error(e instanceof ClientApiError ? e.message : "Payment could not be confirmed - support will verify it shortly"); }
         },
         theme: { color: brand.primaryHex },
@@ -80,7 +80,11 @@ export function SubscriptionView() {
           <CardContent className="pt-0">
             <p className="text-3xl font-semibold">{current?.name ?? "No plan"}</p>
             {current && <p className="text-sm text-muted-foreground">{current.price === 0 ? "Free" : `${fmt(current.price, current.currency)} / month`}</p>}
-            {sub && <Badge variant={sub.status === "active" ? "success" : sub.status === "past_due" ? "danger" : "warning"} className="mt-2">{sub.status}</Badge>}
+            {data.lapsed
+              ? <Badge variant="danger" className="mt-2">lapsed</Badge>
+              : sub && <Badge variant={sub.status === "active" ? "success" : sub.status === "past_due" ? "danger" : "warning"} className="mt-2">{sub.status}</Badge>}
+            {/* The limits already fell back to the free plan; the screen must say so, not show a paid plan that quietly stopped counting. */}
+            {data.lapsed && <p className="mt-2 text-sm text-danger">This plan&apos;s paid period has ended, so the free plan&apos;s limits apply. Renew to restore them - your data is untouched.</p>}
           </CardContent>
         </Card>
         <Card className="lg:col-span-2">

@@ -2,11 +2,12 @@ import { Types } from "mongoose";
 import { Company } from "@/models/Company";
 import { Plan } from "@/models/Plan";
 import { Subscription } from "@/models/Subscription";
+import { BillingOrder } from "@/models/BillingOrder";
 import { User } from "@/models/User";
 import { Errors, ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";
 import { billingProvider } from "@/lib/billing";
-import { planUsage } from "@/lib/limits";
+import { planUsage, subscriptionLapsed } from "@/lib/limits";
 import { env } from "@/lib/env";
 import type { CompanyContext } from "@/lib/auth/context";
 import type { SessionContext } from "@/types";
@@ -30,6 +31,12 @@ export async function getSubscription(ctx: { companyId: string }) {
   return {
     plan: plan ? serializePlan(plan as Record<string, unknown>) : null,
     usage: usage.usage,
+    /*
+     * Whether the paid plan has actually run out, by the same rule the limit
+     * checks use. The admin must learn this from the billing screen, not from a
+     * "limit reached" error a week after the invoice went unpaid.
+     */
+    lapsed: plan && !plan.isDefault && plan.price > 0 ? subscriptionLapsed(sub ? { status: sub.status, currentPeriodEnd: sub.currentPeriodEnd } : null) : false,
     subscription: sub ? { id: String(sub._id), status: sub.status, billingCycle: sub.billingCycle, currentPeriodStart: sub.currentPeriodStart, currentPeriodEnd: sub.currentPeriodEnd, provider: sub.provider, payments: sub.payments.map((p) => ({ id: String(p._id), provider: p.provider, orderId: p.orderId, paymentId: p.paymentId, amount: p.amount, currency: p.currency, periodStart: p.periodStart, periodEnd: p.periodEnd, note: p.note, createdAt: p.createdAt })).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()) } : null,
     billing: { provider: billingProvider().name, enabled: billingProvider().enabled(), supportEmail: (await import("@/config/brand")).brand.supportEmail },
   };
@@ -66,21 +73,39 @@ export async function startCheckout(ctx: CompanyContext, input: { planId: string
     return { free: true as const, planId: String(plan._id) };
   }
   const order = await provider.createOrder({ amount, currency: plan.currency ?? "INR", receipt: `wp_${ctx.companyId.slice(-8)}_${Date.now()}`, notes: { companyId: ctx.companyId, planId: String(plan._id), cycle: input.cycle } });
+  // What this order is for, written where the browser cannot rewrite it. The
+  // confirm callback reads plan, cycle and amount from here, never from input.
+  await BillingOrder.create({ companyId: new Types.ObjectId(ctx.companyId), planId: plan._id, cycle: input.cycle, amount, currency: plan.currency ?? "INR", orderId: order.orderId });
   await audit({ ctx, companyId: ctx.companyId, entity: "subscription", entityId: ctx.companyId, action: "billing.checkout_started", summary: `${ctx.name} started checkout for ${plan.name} (${input.cycle})`, after: { orderId: order.orderId, amount, planId: String(plan._id) }, ip });
   const me = await User.findById(new Types.ObjectId(ctx.userId)).select("name email").lean();
   return { free: false as const, order, plan: serializePlan(plan as Record<string, unknown>), cycle: input.cycle, prefill: { name: me?.name ?? ctx.name, email: me?.email ?? ctx.email } };
 }
 
-/** Client-side success callback: verified by signature, but the webhook remains the source of truth. */
-export async function confirmCheckout(ctx: CompanyContext, input: { orderId: string; paymentId: string; signature: string; planId: string; cycle: "monthly" | "yearly" }, ip: string | null) {
+/**
+ * Client-side success callback: verified by signature, but the webhook remains the source of truth.
+ *
+ * The signature proves only that paymentId belongs to orderId. Which plan and
+ * cycle that order bought - and for which company - comes from the BillingOrder
+ * record written at checkout, never from the request: trusting the body here
+ * let a browser pay for the cheapest monthly plan and confirm the dearest
+ * yearly one, or replay one real payment into several companies.
+ */
+export async function confirmCheckout(ctx: CompanyContext, input: { orderId: string; paymentId: string; signature: string }, ip: string | null) {
   const provider = billingProvider();
   if (!provider.verifyCheckoutSignature(input.orderId, input.paymentId, input.signature)) throw Errors.bad("INVALID_SIGNATURE", "Payment signature could not be verified");
-  const plan = await Plan.findById(input.planId).lean();
+  const order = await BillingOrder.findOne({ orderId: input.orderId, companyId: new Types.ObjectId(ctx.companyId) }).lean();
+  if (!order) throw Errors.notFound("Order");
+  const plan = await Plan.findById(order.planId).lean();
   if (!plan) throw Errors.notFound("Plan");
-  const already = await Subscription.exists({ companyId: new Types.ObjectId(ctx.companyId), "payments.paymentId": input.paymentId });
-  if (!already) {
-    await applyPlan(new Types.ObjectId(ctx.companyId), plan._id, { cycle: input.cycle, provider: provider.name, payment: { orderId: input.orderId, paymentId: input.paymentId, amount: price(plan, input.cycle), currency: plan.currency ?? "INR", note: "checkout callback" } });
-    await audit({ ctx, companyId: ctx.companyId, entity: "subscription", entityId: ctx.companyId, action: "plan.changed", summary: `${ctx.name} upgraded to ${plan.name} via ${provider.name}`, after: { planId: String(plan._id), paymentId: input.paymentId }, ip });
+  // One payment activates one subscription, anywhere: the duplicate check is
+  // deliberately global, not per company.
+  const alreadyPaid = await Subscription.exists({ "payments.paymentId": input.paymentId });
+  // One order confirms once: an atomic created -> paid flip, so a replayed
+  // callback (or the webhook racing this) cannot apply the plan twice.
+  const claimed = await BillingOrder.findOneAndUpdate({ orderId: input.orderId, status: "created" }, { $set: { status: "paid", paymentId: input.paymentId } }).lean();
+  if (claimed && !alreadyPaid) {
+    await applyPlan(new Types.ObjectId(ctx.companyId), order.planId, { cycle: order.cycle, provider: provider.name, payment: { orderId: input.orderId, paymentId: input.paymentId, amount: order.amount, currency: order.currency ?? "INR", note: "checkout callback" } });
+    await audit({ ctx, companyId: ctx.companyId, entity: "subscription", entityId: ctx.companyId, action: "plan.changed", summary: `${ctx.name} upgraded to ${plan.name} via ${provider.name}`, after: { planId: String(order.planId), paymentId: input.paymentId }, ip });
   }
   return getSubscription(ctx);
 }

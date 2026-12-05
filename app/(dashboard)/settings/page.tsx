@@ -12,6 +12,7 @@ import { EnrolInPerson } from "@/components/settings/enrol-in-person";
 import { PayrollAndCodes } from "@/components/settings/payroll-and-codes";
 import { WorkProofSettings } from "@/components/settings/work-proof-settings";
 import { CompanySettingsForm } from "@/components/settings/company-settings-form";
+import { Require2faSettings } from "@/components/settings/require-2fa-settings";
 import { ListEditor } from "@/components/settings/list-editor";
 import { ApprovalChainEditor } from "@/components/settings/approval-chain-editor";
 import { ProfileForm } from "@/components/settings/profile-form";
@@ -24,9 +25,16 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const { tab } = await searchParams;
   await connectDB();
   const isAdmin = ctx.companyId ? can(ctx.role, "companySettings", "view") : false;
+  /*
+   * Face approvals are HR's job (A120) - decideEnrolment runs on
+   * employees:update, which HR holds - but the only screen for them sat behind
+   * the admin-only face tab, so HR could decide by API and not by eye. HR gets
+   * the tab with the approvals; the switch and thresholds stay the admin's.
+   */
+  const canFaces = isAdmin || ctx.role === "HR";
   const [company, me] = await Promise.all([
     isAdmin ? getCompany(ctx as CompanyContext) : null,
-    User.findById(new Types.ObjectId(ctx.userId)).select("phone").lean(),
+    User.findById(new Types.ObjectId(ctx.userId)).select("phone totpEnabled").lean(),
   ]);
   const defaultTab = tab && ["company", "profile", "face", "subscription", "billing"].includes(tab) ? tab : isAdmin ? "company" : "profile";
 
@@ -38,20 +46,21 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           {isAdmin && <TabsTrigger value="company">Company</TabsTrigger>}
           <TabsTrigger value="profile">Profile</TabsTrigger>
           {/* Its own tab: the switch and the approvals are one decision, and both belong away from the general company form. */}
-          {isAdmin && <TabsTrigger value="face">Face check</TabsTrigger>}
+          {canFaces && <TabsTrigger value="face">Face check</TabsTrigger>}
           {isAdmin && <TabsTrigger value="subscription">Subscription</TabsTrigger>}
           {isAdmin && <TabsTrigger value="billing">Billing</TabsTrigger>}
         </TabsList>
-        {isAdmin && <TabsContent value="face" className="space-y-6">
-          <FaceCheckSettings />
+        {canFaces && <TabsContent value="face" className="space-y-6">
+          <FaceCheckSettings canConfigure={isAdmin} />
           {/*
             Enrolling in person sits with the door devices (A132), because that
             is the order somebody does it in: hang a tablet by a gate, then walk
             the people who will use it past a desk and photograph them. A door
             recognises nobody until somebody has been enrolled and approved, so
-            the two belong on the same screen.
+            the two belong on the same screen. The devices are the admin's;
+            enrolling runs on employees:update, so HR does it too.
           */}
-          <DoorDevices />
+          {isAdmin && <DoorDevices />}
           <EnrolInPerson />
         </TabsContent>}
         {company && <TabsContent value="company" className="space-y-6"><CompanySettingsForm company={company} />
@@ -59,6 +68,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           {/* Two settings that had no screen until the audit found them (A134). */}
           {/* Whether a photograph is required at all - it had no switch (A135). */}
           <WorkProofSettings timer={company.workProof.timer} dailyReport={company.workProof.dailyReport} />
+          <Require2faSettings initial={company.require2fa} />
           <PayrollAndCodes
             payrollStartDay={company.payrollStartDay}
             employeeCodePrefix={company.employeeCodePrefix}
@@ -80,7 +90,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             placeholder="Add a designation, e.g. Web Developer"
             suggestions={["Web Developer", "Mobile Developer", "UI/UX Designer", "Graphic Designer", "Project Manager", "QA Engineer", "Business Analyst", "Digital Marketer"]}
           /></TabsContent>}
-        <TabsContent value="profile"><ProfileForm phone={me?.phone ?? null} /></TabsContent>
+        <TabsContent value="profile"><ProfileForm phone={me?.phone ?? null} totpEnabled={me?.totpEnabled ?? false} /></TabsContent>
         {isAdmin && <TabsContent value="subscription"><SubscriptionView /></TabsContent>}
         {isAdmin && <TabsContent value="billing"><BillingView /></TabsContent>}
       </Tabs>

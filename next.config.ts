@@ -42,7 +42,13 @@ const nextConfig: NextConfig = {
   experimental: { staleTimes: { dynamic: 60, static: 300 } },
   outputFileTracingRoot: path.join(process.cwd()),
   serverExternalPackages: ["mongoose", "socket.io", "nodemailer", "bcryptjs", "exceljs", "pdfkit", "imagekit"],
-  images: { remotePatterns: [{ protocol: "https", hostname: "**" }] },
+  /*
+   * Only the storage endpoint. `hostname: "**"` made /_next/image an open
+   * proxy: anyone could have this server fetch and resize arbitrary URLs -
+   * free bandwidth for strangers and a server-side request forgery surface.
+   * Every remote image this app renders is an ImageKit signed URL.
+   */
+  images: { remotePatterns: [{ protocol: "https", hostname: new URL(imagekit).hostname }] },
   async headers() {
     return [
       /*
