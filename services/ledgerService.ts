@@ -142,9 +142,20 @@ export async function attendanceLedger(ctx: CompanyContext, userId: string, mont
       s.leave++;
       if (leave.type === "LOP") { payable = false; s.lossOfPay++; }
       s.workingDays++;
-    } else if (rec?.clockIn) {
-      kind = (rec.status as DayKind) ?? "Present";
-      if (kind === "Late") s.late++; else if (kind === "Half Day") s.halfDay++; else { kind = "Present"; s.present++; }
+    } else if (rec?.clockIn || rec?.setBy) {
+      /*
+       * A151: a day somebody settled by hand (setBy) counts by its status even
+       * with no swipe behind it. Before this, HR marking "Present" for the day
+       * nobody could swipe - phone dead, device down - produced a record the
+       * ledger ignored for lack of a clock-in, so the screen said Present and
+       * the payslip said Absent. The status is the decision; honor it.
+       */
+      const st = (rec?.status as string) ?? "Present";
+      if (st === "Leave") { kind = "Leave"; detail = (rec?.note as string | null) ?? "Marked by hand"; s.leave++; }
+      else if (st === "Absent") { kind = "Absent"; payable = false; s.absent++; }
+      else if (st === "Late") { kind = "Late"; s.late++; }
+      else if (st === "Half Day") { kind = "Half Day"; s.halfDay++; }
+      else { kind = "Present"; s.present++; }
       s.workingDays++;
     } else if (future) {
       kind = "Upcoming";

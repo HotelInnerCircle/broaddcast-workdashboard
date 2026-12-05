@@ -40,7 +40,12 @@ export function DaySheet({
 }) {
   const [status, setStatus] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  const [inAt, setInAt] = useState("");
+  const [outAt, setOutAt] = useState("");
   const [busy, setBusy] = useState(false);
+
+  // Times only make sense on a day that counts as worked.
+  const timesApply = status === "Present" || status === "Half Day";
 
   const save = async () => {
     if (!status) return;
@@ -48,7 +53,11 @@ export function DaySheet({
     try {
       await api("/api/attendance/authorise", {
         method: "PATCH",
-        json: { userId: row.userId, date: day.date, status, note: note.trim() },
+        json: {
+          userId: row.userId, date: day.date, status, note: note.trim(),
+          clockIn: timesApply && inAt ? inAt : null,
+          clockOut: timesApply && inAt && outAt ? outAt : null,
+        },
       });
       toast.success(`${row.userName} marked ${status.toLowerCase()} on ${day.date}`);
       onSettled();
@@ -135,6 +144,31 @@ export function DaySheet({
                 ))}
               </div>
               {status && <p className="mt-2 text-[12px] text-muted-foreground">{MARKS.find((m) => m.status === status)?.why}</p>}
+
+              {/*
+                A151: the times they were actually here, for the day nobody
+                could swipe - phone dead, device down, worked off-site.
+                Optional: the mark alone already pays the day; the times make
+                the hours and overtime right too.
+              */}
+              {timesApply && (
+                <div className="mt-4 grid grid-cols-2 gap-3">
+                  <label className="block text-[13px] font-semibold">
+                    In time <span className="font-normal text-muted-foreground">optional</span>
+                    <input
+                      type="time" value={inAt} onChange={(e) => setInAt(e.target.value)}
+                      className="mt-1 w-full rounded-xl bg-muted px-4 py-2.5 text-[14px] outline-none ring-1 ring-transparent focus:ring-primary"
+                    />
+                  </label>
+                  <label className="block text-[13px] font-semibold">
+                    Out time
+                    <input
+                      type="time" value={outAt} onChange={(e) => setOutAt(e.target.value)} disabled={!inAt}
+                      className="mt-1 w-full rounded-xl bg-muted px-4 py-2.5 text-[14px] outline-none ring-1 ring-transparent focus:ring-primary disabled:opacity-50"
+                    />
+                  </label>
+                </div>
+              )}
 
               <label htmlFor="settle-note" className="mt-4 block text-[13px] font-semibold">
                 Why <span className="font-normal text-danger">required</span>

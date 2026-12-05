@@ -257,7 +257,7 @@ export async function syncAttendanceFromSwipes(ctx: CompanyContext, userId: stri
  */
 export async function settleDay(
   ctx: CompanyContext,
-  input: { userId: string; date: string; status: AttendanceStatus; note: string; leaveType?: string | null },
+  input: { userId: string; date: string; status: AttendanceStatus; note: string; leaveType?: string | null; clockIn?: string | null; clockOut?: string | null },
   ip: string | null,
 ) {
   const id = await requireVisibleEmployee(ctx, input.userId);
@@ -273,17 +273,33 @@ export async function settleDay(
 
   const before = await scoped(Attendance, ctx).findOne({ userId: id, date: input.date }).lean();
 
+  /*
+   * Hand-entered times (A151), for the day nobody could swipe. Only on a day
+   * that counts as worked: an Absent or Leave day with an "in" time would be
+   * two stories about the same day.
+   */
+  const times: Record<string, unknown> = {};
+  if (input.clockIn && !["Absent", "Leave"].includes(input.status)) {
+    const { fromZonedTime } = await import("date-fns-tz");
+    const company = await Company.findById(ctx.companyId).select("timezone").lean();
+    const tz = company?.timezone ?? "Asia/Kolkata";
+    const inAt = fromZonedTime(`${input.date}T${input.clockIn}:00`, tz);
+    const outAt = input.clockOut ? fromZonedTime(`${input.date}T${input.clockOut}:00`, tz) : null;
+    if (outAt && outAt <= inAt) throw Errors.bad("BAD_TIMES", "The out time has to be after the in time");
+    times.clockIn = inAt;
+    times.clockOut = outAt;
+    times.workSeconds = outAt ? Math.floor((outAt.getTime() - inAt.getTime()) / 1000) : 0;
+    times.breakSeconds = 0;
+  }
+
+  const update: Record<string, unknown> = {
+    $set: { status: input.status, note, setBy: new Types.ObjectId(ctx.userId), setAt: new Date(), ...times },
+  };
+  // A brand-new record without hand-entered times still needs its shape.
+  if (!times.clockIn) update.$setOnInsert = { clockIn: null, clockOut: null, breakSeconds: 0, workSeconds: 0 };
   const rec = await scoped(Attendance, ctx).findOneAndUpdate(
     { userId: id, date: input.date },
-    {
-      $set: {
-        status: input.status,
-        note,
-        setBy: new Types.ObjectId(ctx.userId),
-        setAt: new Date(),
-      },
-      $setOnInsert: { clockIn: null, clockOut: null, breakSeconds: 0, workSeconds: 0 },
-    },
+    update as never,
     { upsert: true, new: true },
   );
 

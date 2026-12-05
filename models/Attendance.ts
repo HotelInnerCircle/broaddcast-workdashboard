@@ -25,6 +25,8 @@ const AttendanceSchema = new Schema(
     flags: { autoClosed: { type: Boolean, default: false }, reviewed: { type: Boolean, default: false } },
     note: { type: String, default: null },
     setBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    /** When it was set by hand - the schema lacked this, so the stamp was silently dropped (A151). */
+    setAt: { type: Date, default: null },
   },
   { timestamps: true },
 );
