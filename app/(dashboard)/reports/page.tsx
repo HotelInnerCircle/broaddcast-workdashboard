@@ -19,7 +19,11 @@ const REPORTS = [
 
 export default async function ReportsHubPage() {
   const ctx = await requirePagePermission("reports", "view");
-  const items = REPORTS.filter((r) => r.href !== "/reports/daily" || can(ctx.role, "dailyReports", "view"));
+  // A147: for an employee the attendance report is their own /attendance rows
+  // shown a second time, so it is not offered - the calendar and list are the page.
+  const items = REPORTS.filter((r) =>
+    (r.href !== "/reports/daily" || can(ctx.role, "dailyReports", "view")) &&
+    (r.href !== "/reports/attendance" || ctx.role !== "EMPLOYEE"));
   const scope = ctx.role === "EMPLOYEE" ? "Your own data only." : ctx.role === "TEAM_LEAD" ? "Scoped to your team." : "Company-wide.";
   return (
     <>

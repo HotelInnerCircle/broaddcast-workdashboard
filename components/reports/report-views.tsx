@@ -9,10 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { ProgressBar } from "@/components/ui/progress";
 import { PriorityBadge, ProjectStatusBadge, TaskStatusBadge } from "@/components/ui/status-badge";
 import { formatDate, formatDateTime, formatDuration } from "@/lib/utils/dates";
-import { formatHMS } from "@/hooks/useTimer";
 import { cn } from "@/lib/utils/cn";
 import { ReportShell } from "./report-shell";
-import { EntriesTable } from "./entries-table";
 import { ChartCard, HBars, Trend, PairedBars, Donut } from "./charts";
 
 const h = (n: number) => `${n}h`;
@@ -38,10 +36,15 @@ export function TimeReportView() {
             <ChartCard title="Hours by client" empty={d.byClient.length === 0}><HBars data={named(d.byClient)} /></ChartCard>
             <ChartCard title="Hours by project" empty={d.byProject.length === 0}><HBars data={named(d.byProject)} /></ChartCard>
           </div>
+          {/*
+            A147: the entries themselves live on Timesheets - this page used to
+            end with the same one-line-per-person-per-day table, a whole screen
+            said twice. The charts are this page; the rows are that one.
+          */}
           <Card>
-            <CardHeader><CardTitle>Entries</CardTitle><CardDescription>One line per person per day. Open a line to see the sessions behind it.</CardDescription></CardHeader>
-            <CardContent className="p-0 pt-0">
-              <EntriesTable entries={d.entries} totalSeconds={d.totals.seconds} />
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
+              <p className="text-sm text-muted-foreground">Every figure above is a sum of timesheet entries, line by line.</p>
+              <Link href="/timesheets" className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">Open timesheets</Link>
             </CardContent>
           </Card>
         </div>

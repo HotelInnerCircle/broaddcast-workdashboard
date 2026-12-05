@@ -48,14 +48,20 @@ export default async function EmployeeDashboardPage() {
    * drops anything this person's role or the company's menu-visibility settings hide, so a tile
    * can never be a back door to a page the sidebar is hiding.
    */
+  /*
+   * A147 (the A142 rule): the alerts - overdue tasks, missing report - are said
+   * once, by the "Needs you" card on desktop and the alert line on the phone.
+   * Hints say what a screen is for; the one number kept is the open-task badge,
+   * which is a queue size, not an alarm said again below.
+   */
   const tiles: LauncherTile[] = [
-    { href: "/tasks", label: "Tasks", icon: "tasks", tone: "work", badge: work.openCount, hint: work.overdueCount > 0 ? `${work.overdueCount} overdue` : `${work.openCount} open` },
-    { href: "/timer", label: "Timer", icon: "timer", tone: "time", hint: formatDuration(hours.todaySeconds) + " today" },
-    { href: "/timesheets", label: "Timesheets", icon: "timesheets", tone: "time-2", hint: formatDuration(hours.weekSeconds) + " this week" },
-    { href: "/attendance", label: "Attendance", icon: "attendance", tone: "time-3", hint: "clock in and out" },
+    { href: "/tasks", label: "Tasks", icon: "tasks", tone: "work", badge: work.openCount, hint: "your work queue" },
+    { href: "/timer", label: "Timer", icon: "timer", tone: "time", hint: "start and stop work" },
+    { href: "/timesheets", label: "Timesheets", icon: "timesheets", tone: "time-2", hint: "your hours, day by day" },
+    { href: "/attendance", label: "Attendance", icon: "attendance", tone: "time-3", hint: "your month at a glance" },
     { href: "/swipe", label: "Swipe", icon: "swipe", tone: "time-3", hint: "on and off duty" },
     { href: "/leave", label: "Leave", icon: "leave", tone: "work-2", hint: "ask for time off" },
-    { href: "/daily-report", label: "Daily report", icon: "report", tone: "admin", badge: reportDone ? undefined : true, hint: reportDone ? "submitted" : "not written" },
+    { href: "/daily-report", label: "Daily report", icon: "report", tone: "admin", hint: "what you did today" },
     { href: "/chat", label: "Chat", icon: "chat", tone: "work-3", hint: "your team" },
     { href: "/projects", label: "Projects", icon: "projects", tone: "work-2", hint: "what you are on" },
     { href: "/calendar", label: "Calendar", icon: "calendar", tone: "admin-2", hint: "deadlines" },

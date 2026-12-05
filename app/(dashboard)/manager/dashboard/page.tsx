@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Users, UserPlus, UsersRound, Activity, Building2, FolderKanban, ListChecks, Megaphone } from "lucide-react";
+import { Users, UserPlus, UsersRound, Building2, FolderKanban, ListChecks, Megaphone } from "lucide-react";
 import { requirePageRole, type CompanyContext } from "@/lib/auth/context";
 import { connectDB } from "@/lib/db/connect";
 import { scopeCounts, teamStatusRows, workKpis } from "@/services/dashboardService";
@@ -11,7 +11,6 @@ import { StatsCard } from "@/components/dashboard/stats-card";
 import { LiveStatus } from "@/components/dashboard/live-status";
 import { LiveActivity } from "@/components/dashboard/live-activity";
 import { ChatWidget } from "@/components/chat/chat-widget";
-import { ComingSoon } from "@/components/dashboard/coming-soon";
 import { OverdueCard } from "@/components/dashboard/overdue-card";
 import { HoursCard } from "@/components/dashboard/hours-card";
 import { listTasks } from "@/services/taskService";
@@ -24,16 +23,15 @@ export default async function ManagerDashboardPage() {
   const ctx = (await requirePageRole("MANAGER")) as CompanyContext;
   await connectDB();
   const [counts, rows, kpi] = await Promise.all([scopeCounts(ctx), teamStatusRows(ctx), workKpis(ctx)]);
-  const working = rows.filter((r) => r.presence === "working").length;
-  const onBreak = rows.filter((r) => r.presence === "break").length;
-  const online = rows.filter((r) => r.presence === "online").length;
   const overdue = JSON.parse(JSON.stringify((await listTasks(ctx, { overdue: "true", page: 1, limit: 8, sort: "dueDate" })).data));
 
   // A81: one launcher list for both the phone grid and the desktop row.
+  // A147 (the A142 rule, finally applied here too): hints say what a screen is
+  // for; the numbers live once, in the stat cards and the live table below.
   const managerTiles: LauncherTile[] = [
-    { href: "/employees", label: "People", icon: "people", tone: "work", hint: `${working} working, ${online} online` },
-    { href: "/tasks", label: "Tasks", icon: "tasks", tone: "work-2", badge: kpi.tasks.overdue, hint: `${kpi.tasks.pending} open` },
-    { href: "/projects", label: "Projects", icon: "projects", tone: "work-3", hint: `${kpi.projects.active} active` },
+    { href: "/employees", label: "People", icon: "people", tone: "work", hint: "who you manage" },
+    { href: "/tasks", label: "Tasks", icon: "tasks", tone: "work-2", badge: kpi.tasks.overdue, hint: "what is moving" },
+    { href: "/projects", label: "Projects", icon: "projects", tone: "work-3", hint: "status and progress" },
     { href: "/clients", label: "Clients", icon: "clients", tone: "time-2", hint: "yours and shared" },
     { href: "/timer", label: "Timer", icon: "timer", tone: "time", hint: "track your own time" },
     { href: "/attendance", label: "Attendance", icon: "attendance", tone: "time-3", hint: "who is in today" },
@@ -53,17 +51,16 @@ export default async function ManagerDashboardPage() {
       <Greeting name={ctx.name} timezone={ctx.company!.timezone} />
       <div className="mb-4 mt-5"><DayHero /></div>
       <QuickTiles tiles={managerTiles} className="mb-6" />
+      {/*
+        A147, the same pruning the admin and HR screens got (A142): "Currently
+        working", "On break" and "Online" repeated the live table underneath,
+        and "Offline" was arithmetic on the other four. One row of numbers that
+        appear nowhere else on this screen.
+      */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
         <StatsCard label="Total employees" value={counts.total} hint="in your scope" icon={Users} />
-        <StatsCard label="Currently working" value={working} hint="timer running" icon={Activity} tone="success" />
-        <StatsCard label="On break" value={onBreak} tone="warning" />
-        <StatsCard label="Online" value={online} hint="active in last 5 min" tone="info" />
-        <StatsCard label="Offline" value={Math.max(0, rows.length - working - onBreak - online)} tone="muted" />
-      </div>
-      <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
         <StatsCard label="Total tasks" value={kpi.tasks.total} hint={`${kpi.tasks.pending} pending`} icon={ListChecks} />
         <StatsCard label="Completed" value={kpi.tasks.completed} tone="success" />
-        <StatsCard label="Overdue" value={kpi.tasks.overdue} tone={kpi.tasks.overdue > 0 ? "danger" : "muted"} />
         <StatsCard label="Active projects" value={kpi.projects.active} hint={`${kpi.projects.total} total`} icon={FolderKanban} tone="info" />
         <StatsCard label="Active clients" value={kpi.activeClients} icon={Building2} />
       </div>

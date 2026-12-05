@@ -73,7 +73,10 @@ export function navigationFor(role: Role, hidden: string[] = []): NavGroup[] {
     ] },
     { label: "ANALYTICS", items: [
       { label: "Reports", href: "/reports", icon: BarChart3, permission: ["reports", "view"] },
-      { label: "Attendance Ledger", href: "/reports/ledger", icon: CalendarCheck, permission: ["attendance", "view"] },
+      // Not for employees (A147): their own month already lives on /attendance
+      // as the calendar and the list - a third copy under ANALYTICS taught
+      // people there were three attendance pages when there is one.
+      { label: "Attendance Ledger", href: "/reports/ledger", icon: CalendarCheck, permission: ["attendance", "view"], roles: ["COMPANY_ADMIN", "HR", "MANAGER", "TEAM_LEAD"] },
       { label: "Time Reports", href: "/reports/time", icon: Clock, permission: ["reports", "view"] },
       { label: "Client Reports", href: "/reports/clients", icon: Briefcase, permission: ["reports", "view"], roles: ["COMPANY_ADMIN", "MANAGER"] },
       { label: "Project Reports", href: "/reports/projects", icon: PieChart, permission: ["reports", "view"], roles: ["COMPANY_ADMIN", "MANAGER", "TEAM_LEAD"] },
@@ -86,9 +89,9 @@ export function navigationFor(role: Role, hidden: string[] = []): NavGroup[] {
       { label: "Advances", href: "/payroll/advances", icon: HandCoins, permission: ["payslips", "update"] },
       { label: "Shifts & holidays", href: "/scheduling", icon: CalendarClock, permission: ["scheduling", "manage"] },
       { label: "Work sites", href: "/work-sites", icon: MapPin, permission: ["workSites", "manage"] },
+      // A147: Subscription and Billing are tabs of Settings, not pages. Three
+      // menu entries opening one screen read as three screens.
       { label: "Settings", href: "/settings", icon: Settings, permission: ["companySettings", "view"] },
-      { label: "Subscription", href: "/settings?tab=subscription", icon: CreditCard, permission: ["billing", "view"] },
-      { label: "Billing", href: "/settings?tab=billing", icon: Receipt, permission: ["billing", "view"] },
       { label: "Audit log", href: "/admin/audit", icon: ScrollText, permission: ["auditLog", "view"], roles: ["COMPANY_ADMIN"] },
       { label: "Menu visibility", href: "/admin/navigation", icon: Eye, permission: ["companySettings", "update"], roles: ["COMPANY_ADMIN"] },
     ] },
