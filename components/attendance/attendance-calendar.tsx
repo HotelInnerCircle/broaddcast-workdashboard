@@ -17,12 +17,12 @@ import { cn } from "@/lib/utils/cn";
  * payroll cycle, not the calendar month, for the same reason.
  */
 
-interface LedgerDay {
+export interface LedgerDay {
   date: string; weekday: string; kind: string; detail: string | null;
   clockIn: string | null; clockOut: string | null; workSeconds: number;
   payable: boolean; lateByMinutes: number | null; earlyByMinutes: number | null; swipes: number;
 }
-interface Ledger {
+export interface Ledger {
   userId: string; userName: string; month: string;
   periodFrom: string; periodTo: string; periodLabel: string;
   shiftStart: string; shiftEnd: string; joinedOn: string;
@@ -36,7 +36,7 @@ const LEAVE_CODE: Record<string, string> = {
 };
 
 /** What the chip says and how it is painted, per kind of day. */
-function chipFor(d: LedgerDay): { code: string; cls: string; title: string } | null {
+export function chipFor(d: LedgerDay): { code: string; cls: string; title: string } | null {
   switch (d.kind) {
     case "Present": return { code: "P", cls: "bg-success text-white", title: "Present" };
     case "Late": return { code: "LI", cls: "bg-emerald-800 text-white", title: `Late in${d.lateByMinutes ? ` by ${d.lateByMinutes} min` : ""}` };
@@ -56,10 +56,37 @@ function chipFor(d: LedgerDay): { code: string; cls: string; title: string } | n
 const monthShort = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" });
 const yearOf = (iso: string) => iso.slice(0, 4);
 
-function shiftMonth(month: string, by: number): string {
+export function shiftMonth(month: string, by: number): string {
   const [y, m] = month.split("-").map(Number);
   const d = new Date(Date.UTC(y, m - 1 + by, 1));
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+/**
+ * "Oct (2026) - Nov (2026)" when the payroll cycle crosses months, like the
+ * heading on a printed register; one month named once when it does not.
+ */
+export function periodHeading(data: Ledger): string {
+  const crosses = data.periodFrom.slice(0, 7) !== data.periodTo.slice(0, 7);
+  return crosses
+    ? `${monthShort(data.periodFrom)} (${yearOf(data.periodFrom)}) - ${monthShort(data.periodTo)} (${yearOf(data.periodTo)})`
+    : `${monthShort(data.periodFrom)} (${yearOf(data.periodFrom)})`;
+}
+
+/**
+ * Overtime: time past the shift on a working day, plus everything worked on
+ * days off. Counted from closed days only - an open day is not overtime yet.
+ */
+export function otSecondsFor(data: Ledger): number {
+  const [sh, sm] = data.shiftStart.split(":").map(Number);
+  const [eh, em] = data.shiftEnd.split(":").map(Number);
+  let shiftSeconds = (eh * 60 + em - (sh * 60 + sm)) * 60;
+  if (shiftSeconds <= 0) shiftSeconds += 24 * 3600;
+  return data.days.reduce((sum, d) => {
+    if (!d.clockOut || !d.workSeconds) return sum;
+    if (d.kind === "Week off" || d.kind === "Holiday") return sum + d.workSeconds;
+    return sum + Math.max(0, d.workSeconds - shiftSeconds);
+  }, 0);
 }
 
 export function AttendanceCalendar() {
@@ -79,12 +106,7 @@ export function AttendanceCalendar() {
   if (error) return <ErrorState message={error} onRetry={() => setMonth((m) => m)} />;
   if (!data) return <div className="space-y-3"><Skeleton className="h-80 rounded-2xl" /><Skeleton className="h-40 rounded-2xl" /></div>;
 
-  // "Oct (2026) - Nov (2026)" when the payroll cycle crosses months, like the
-  // heading on a printed register; one month named once when it does not.
-  const crosses = data.periodFrom.slice(0, 7) !== data.periodTo.slice(0, 7);
-  const heading = crosses
-    ? `${monthShort(data.periodFrom)} (${yearOf(data.periodFrom)}) - ${monthShort(data.periodTo)} (${yearOf(data.periodTo)})`
-    : `${monthShort(data.periodFrom)} (${yearOf(data.periodFrom)})`;
+  const heading = periodHeading(data);
 
   // Pad the first week so Monday leads, the way the reference register reads.
   const firstDow = (new Date(`${data.periodFrom}T12:00:00Z`).getUTCDay() + 6) % 7;
@@ -95,18 +117,7 @@ export function AttendanceCalendar() {
   // Worked on a day nobody asked them to: a week off or a holiday with a swipe.
   const extraDays = data.days.filter((d) => (d.kind === "Week off" || d.kind === "Holiday") && d.clockIn).length;
 
-  // Overtime: time past the shift on a working day, plus everything worked on
-  // days off. Counted from closed days only - an open day is not overtime yet.
-  const [sh, sm] = data.shiftStart.split(":").map(Number);
-  const [eh, em] = data.shiftEnd.split(":").map(Number);
-  let shiftSeconds = (eh * 60 + em - (sh * 60 + sm)) * 60;
-  if (shiftSeconds <= 0) shiftSeconds += 24 * 3600;
-  const otSeconds = data.days.reduce((sum, d) => {
-    if (!d.clockOut || !d.workSeconds) return sum;
-    if (d.kind === "Week off" || d.kind === "Holiday") return sum + d.workSeconds;
-    return sum + Math.max(0, d.workSeconds - shiftSeconds);
-  }, 0);
-  const otHours = Math.round((otSeconds / 3600) * 100) / 100;
+  const otHours = Math.round((otSecondsFor(data) / 3600) * 100) / 100;
 
   return (
     <div className="mx-auto w-full max-w-2xl space-y-4">

@@ -1,8 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { addDays, format, startOfMonth, startOfWeek } from "date-fns";
-import { CalendarCheck, AlertTriangle, CheckCircle2, Plane, Fingerprint } from "lucide-react";
+import { CalendarCheck, AlertTriangle, CheckCircle2, Plane } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { onTheClock } from "@/lib/permissions";
@@ -19,6 +18,7 @@ import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/label";
 import { api, ClientApiError } from "@/lib/api/client";
 import { AttendanceCalendar } from "@/components/attendance/attendance-calendar";
+import { AttendanceLedgerList } from "@/components/attendance/attendance-ledger-list";
 import { useAuth } from "@/hooks/useAuth";
 import { useTimer, formatHM } from "@/hooks/useTimer";
 import { usePickers } from "@/hooks/usePickers";
@@ -61,7 +61,9 @@ export function AttendanceView() {
       setData(await api<Payload>(`/api/attendance?${qs}`));
     } catch (e) { setError(e instanceof ClientApiError ? e.message : "Failed to load attendance"); }
   }, [from, to, userId, flaggedOnly]);
-  useEffect(() => { if (view === "list") void load(); }, [view, load, t.summary?.attendance?.status, t.summary?.attendance?.clockOut]);
+  // The table and its range filters belong to people who check other people's
+  // records; the employee's list is the ledger register, loaded by that component.
+  useEffect(() => { if (view === "list" && manager) void load(); }, [view, manager, load, t.summary?.attendance?.status, t.summary?.attendance?.clockOut]);
 
   const review = async (id: string) => { try { await api(`/api/attendance/${id}/review`, { method: "POST" }); toast.success("Marked as reviewed"); void load(); } catch (e) { toast.error(e instanceof ClientApiError ? e.message : "Failed"); } };
   const saveLeave = async () => {
@@ -70,21 +72,15 @@ export function AttendanceView() {
   };
   const preset = (p: "week" | "month" | "7d") => { const now = new Date(); setTo(key(now)); setFrom(key(p === "week" ? startOfWeek(now, { weekStartsOn: 1 }) : p === "month" ? startOfMonth(now) : addDays(now, -6))); };
 
-  const att = t.summary?.attendance ?? null;
-  const clockedIn = Boolean(att?.clockIn && !att.clockOut);
-
   return (
     <>
+      {/*
+        A148: no "Swipe on duty" button up here any more, at the owner's ask.
+        Swiping has its own screen with its own tile and menu entry; this page
+        is for reading the month, and the button crowded the phone header.
+      */}
       <PageHeader title="Attendance" description={manager ? "The day each person worked, from their swipes. Auto-closed records are flagged for review." : "Your days, worked out from your swipes."} actions={
-        <div className="flex items-center gap-2">
-          {manager && <Button variant="outline" onClick={() => setLeave({ open: true, userId: people[0]?.id ?? "", date: key(new Date()), note: "" })}><Plane />Mark leave</Button>}
-          {/*
-            A139: not offered to somebody who oversees attendance rather than
-            recording it - this is the screen the admin lives on, and the button
-            led to a page that sends them straight back.
-          */}
-          {onTheClock(me.role) && !att?.clockOut && <Button asChild><Link href="/swipe"><Fingerprint />{clockedIn ? "Swipe off duty" : "Swipe on duty"}</Link></Button>}
-        </div>
+        manager ? <Button variant="outline" onClick={() => setLeave({ open: true, userId: people[0]?.id ?? "", date: key(new Date()), note: "" })}><Plane />Mark leave</Button> : undefined
       } />
       {clocked && (
         <div className="mb-5 grid grid-cols-2 gap-2 rounded-full bg-muted p-1 sm:mx-auto sm:max-w-sm" role="tablist" aria-label="Attendance view">
@@ -106,7 +102,12 @@ export function AttendanceView() {
         </div>
       )}
       {view === "calendar" && clocked && <AttendanceCalendar />}
-      {view === "list" && data && (
+      {/*
+        A148: the employee's list is the same register as the calendar, read as
+        day cards - not the manager's filter table showing their own rows back.
+      */}
+      {view === "list" && me.role === "EMPLOYEE" && <AttendanceLedgerList />}
+      {view === "list" && manager && data && (
         <div className="mb-6 grid gap-4 sm:grid-cols-3 xl:grid-cols-6">
           <StatsCard label="Present" value={data.summary.present} tone="success" />
           <StatsCard label="Late" value={data.summary.late} tone="warning" />
@@ -116,7 +117,7 @@ export function AttendanceView() {
           <StatsCard label="Needs review" value={data.summary.flagged} icon={AlertTriangle} tone={data.summary.flagged > 0 ? "danger" : "muted"} />
         </div>
       )}
-      {view === "list" && <Card>
+      {view === "list" && manager && <Card>
         <CardHeader className="flex-row flex-wrap items-end gap-3">
           <Field label="From" htmlFor="at-from"><Input id="at-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
           <Field label="To" htmlFor="at-to"><Input id="at-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
