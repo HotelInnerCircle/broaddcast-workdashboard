@@ -1,136 +1,133 @@
 import Link from "next/link";
-import { Users, UserPlus, Activity, Coffee, Monitor } from "lucide-react";
+import { Types } from "mongoose";
+import { ArrowRight, BriefcaseBusiness } from "lucide-react";
 import { requirePageRole, type CompanyContext } from "@/lib/auth/context";
 import { connectDB } from "@/lib/db/connect";
-import { Company } from "@/models/Company";
-import { scopeCounts, teamStatusRows, todayAtAGlance, decisionsWaiting } from "@/services/dashboardService";
+import { scoped } from "@/lib/db/scoped";
+import { DailyReport } from "@/models/DailyReport";
+import { decisionsWaiting } from "@/services/dashboardService";
+import { hoursSummary } from "@/services/timesheetService";
+import { companyClock } from "@/lib/time/company-clock";
 import { Greeting } from "@/components/dashboard/greeting";
+import { MobileHome, type MobileAlert } from "@/components/dashboard/mobile-home";
 import { DayHero } from "@/components/dashboard/day-hero";
 import { QuickTiles, type LauncherTile } from "@/components/dashboard/tiles";
-import { StatsCard } from "@/components/dashboard/stats-card";
-import { LiveStatus } from "@/components/dashboard/live-status";
-import { TodayOverview } from "@/components/dashboard/today-overview";
-import { DecisionsWaitingCard } from "@/components/dashboard/decisions-waiting";
-import { WorkGateway } from "@/components/dashboard/work-gateway";
-import { navigationFor } from "@/config/navigation";
-import { ROADMAP_SECTIONS } from "@/config/roadmap";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { formatDuration } from "@/lib/utils/dates";
 
-export const metadata = { title: "HR dashboard" };
+export const metadata = { title: "My dashboard" };
 
+/**
+ * HR's own working day (A152). HR is an employee too - they swipe, run a
+ * timer, draw a payslip - and this screen is that life: the same home an
+ * employee gets. Running the company happens in the Payroll console, one
+ * click away; the two kept crowding one screen, and the person who suffered
+ * was HR at 9am looking for their own swipe button under a wall of queues.
+ */
 export default async function HrDashboardPage() {
   const ctx = (await requirePageRole("HR")) as CompanyContext;
   await connectDB();
-  const [counts, rows, today, waiting, companyDoc] = await Promise.all([
-    scopeCounts(ctx),
-    teamStatusRows(ctx),
-    todayAtAGlance(ctx),
+  const today = (await companyClock(ctx.companyId)).dayOf(new Date());
+  const [hours, reportToday, waiting] = await Promise.all([
+    hoursSummary(ctx, ctx.userId),
+    scoped(DailyReport, ctx).exists({ userId: new Types.ObjectId(ctx.userId), date: today }),
     decisionsWaiting(ctx),
-    Company.findById(ctx.companyId).select("hiddenNav").lean(),
   ]);
-  const working = rows.filter((r) => r.presence === "working").length;
-  const onBreak = rows.filter((r) => r.presence === "break").length;
+  const reportDone = Boolean(reportToday);
+  const queue = waiting.swipes + waiting.leave + waiting.advances + waiting.faces;
 
-  /*
-   * The gateway is built from the same navigation the sidebar uses (A129), the
-   * way the admin's is - minus the dashboard itself (A142), which on the
-   * dashboard is a link to where you already are. The roadmap sections are the
-   * shared list, because most of what is not built yet is HR's work.
-   */
-  const hidden = ((companyDoc as { hiddenNav?: Record<string, string[]> } | null)?.hiddenNav?.HR) ?? [];
-  const navGroups = navigationFor("HR", hidden)
-    .map((g) => ({ ...g, items: g.items.filter((i) => i.href !== "/hr/dashboard") }))
-    .filter((g) => g.items.length > 0);
-
-  /*
-   * A83: HR's launcher. People and attendance, not projects and tasks - and
-   * every screen their grants actually open. The launcher used to stop at
-   * People, Attendance and reports while HR's real day - swipe approvals,
-   * leave, the month sign-off, payroll, work sites, shifts - had no way in
-   * but the sidebar.
-   */
-  /*
-   * A142 here too: hints say what a screen is for, never a number that is
-   * already on this page. "${total} in the company" sat a scroll above a
-   * Headcount card with the same figure, and "${working} working now" above
-   * both a stat card and the live table that count the same people.
-   */
-  const hrTiles: LauncherTile[] = [
-    { href: "/employees", label: "People", icon: "people", tone: "work", hint: "who works here" },
-    { href: "/attendance", label: "Attendance", icon: "attendance", tone: "time-3", hint: "swipes and days" },
-    { href: "/attendance/swipes", label: "Swipe approvals", icon: "approvals", tone: "time", badge: waiting.swipes, hint: "taken away from a site" },
-    { href: "/leave", label: "Leave", icon: "leave", tone: "time-2", badge: waiting.leave, hint: "requests and balances" },
-    { href: "/attendance/authorise", label: "Authorise", icon: "timesheets", tone: "work-3", hint: "sign off the month" },
-    { href: "/payroll/payslips", label: "Payroll", icon: "payroll", tone: "admin", hint: "upload payslips" },
-    { href: "/teams", label: "Teams", icon: "teams", tone: "work-2", hint: "who reports to whom" },
-    { href: "/reports/daily", label: "Daily reports", icon: "report", tone: "admin-2", hint: "what people did" },
-    { href: "/reports", label: "Reports", icon: "reports", tone: "admin", hint: "hours and output" },
-    { href: "/work-sites", label: "Work sites", icon: "sites", tone: "work", hint: "where swipes count" },
-    { href: "/scheduling", label: "Shifts & holidays", icon: "shifts", tone: "time-2", hint: "rosters and the calendar" },
-    { href: "/timer", label: "Timer", icon: "timer", tone: "muted", hint: "track your own time" },
+  // Personal tiles only - the company-running screens live in the console.
+  const tiles: LauncherTile[] = [
+    { href: "/swipe", label: "Swipe", icon: "swipe", tone: "time-3", hint: "on and off duty" },
+    { href: "/timer", label: "Timer", icon: "timer", tone: "time", hint: "start and stop work" },
+    { href: "/attendance", label: "Attendance", icon: "attendance", tone: "time-2", hint: "your month at a glance" },
+    { href: "/timesheets", label: "Timesheets", icon: "timesheets", tone: "work-3", hint: "your hours, day by day" },
+    { href: "/leave", label: "Leave", icon: "leave", tone: "work-2", hint: "ask for time off" },
+    { href: "/daily-report", label: "Daily report", icon: "report", tone: "admin", hint: "what you did today" },
+    { href: "/my/payslips", label: "My payslips", icon: "payroll", tone: "admin-2", hint: "what you were paid" },
     { href: "/chat", label: "Chat", icon: "chat", tone: "muted", hint: "your colleagues" },
   ];
 
+  /*
+   * On the phone, one line points at the biggest pile: the console is a
+   * desktop room, but the fact that work waits there should still reach the
+   * pocket. The personal report nag comes second - money and approvals first.
+   */
+  const alert: MobileAlert | null = queue > 0
+    ? { href: waiting.swipes > 0 ? "/attendance/swipes" : waiting.leave > 0 ? "/leave" : waiting.advances > 0 ? "/payroll/advances" : "/settings?tab=face", text: `${queue} approval${queue === 1 ? "" : "s"} waiting on you`, tone: "warning" }
+    : !reportDone
+      ? { href: "/daily-report", text: "Daily report not written yet", tone: "warning" }
+      : null;
+
   return (
     <>
-      {/*
-        A150, at the owner's ask: the HR dashboard is a desktop screen. Its
-        work - approving swipes, signing off the month, payroll - is table
-        work, and the phone showed a cramped launcher that invited doing it
-        badly. On a phone, HR gets told where the screen lives; everything
-        else (profile menu, attendance, chat) still works on the phone.
-      */}
-      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 px-6 text-center md:hidden">
-        <Monitor className="size-10 text-muted-foreground" />
-        <p className="font-display text-[20px]">This dashboard lives on a desktop</p>
-        <p className="max-w-xs text-[13.5px] leading-relaxed text-muted-foreground">
-          Approvals, the month sign-off and payroll are table work. Open WorkPulse on your
-          computer for the HR dashboard - the rest of the app still works here on your phone.
-        </p>
-        <Link href="/profile" className="mt-2 rounded-full bg-primary px-5 py-2.5 text-[14px] font-semibold text-primary-foreground">
-          Open the menu
-        </Link>
-      </div>
+      <MobileHome tiles={tiles} alert={alert} timezone={ctx.company!.timezone} />
 
       <div className="hidden md:block">
-        <Greeting name={ctx.name} timezone={ctx.company!.timezone} subtitle="People and attendance" />
-        <div className="mb-4 mt-5"><DayHero /></div>
-        <QuickTiles tiles={hrTiles} className="mb-6" />
+        <Greeting name={ctx.name} timezone={ctx.company!.timezone} subtitle="Your own day - the company lives in the console" />
 
-        {/* The two questions HR opens this screen with: what is waiting on me, and who is in. */}
-        <div className="mb-6 grid gap-4 lg:grid-cols-2">
-          <DecisionsWaitingCard waiting={waiting} />
-          <TodayOverview today={today} />
-        </div>
+        {/* The door to the other life, with the day's pile on it. */}
+        <Link
+          href="/payroll/dashboard"
+          data-cta
+          className="mt-5 flex items-center gap-4 rounded-[22px] bg-primary px-5 py-4 text-primary-foreground shadow-card transition-opacity hover:opacity-95"
+        >
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white/15">
+            <BriefcaseBusiness className="size-5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-display text-[18px] leading-tight">Payroll console</span>
+            <span className="block text-[13px] opacity-85">
+              {queue > 0 ? `${queue} decision${queue === 1 ? "" : "s"} waiting on you` : "Nothing waiting - all settled"}
+              {" - people, attendance decisions, departments, payroll"}
+            </span>
+          </span>
+          <ArrowRight className="size-5 shrink-0" />
+        </Link>
 
-        {/*
-          Everything HR can do, on one screen (A129) - with the roadmap named
-          rather than omitted. Above the numbers, in the admin page's order: the
-          wall of links is what you scan for the screen you open twice a year,
-          and the counts below belong next to the live table they summarise.
-        */}
-        <div className="mb-6">
-          <h2 className="mb-3 font-display text-[22px]">Everything in one place</h2>
-          <WorkGateway groups={navGroups} extra={ROADMAP_SECTIONS} />
-        </div>
+        <div className="mt-4"><DayHero /></div>
+        <QuickTiles tiles={tiles} className="mt-4" />
 
-        {/*
-          A142 for HR: the row said five things, three of them said elsewhere.
-          "Total employees" repeated the People tile's hint, "Currently working"
-          sat beside a Today card reading "On duty now" with no word on why the
-          two differed, and "Offline" was arithmetic on the other four. What is
-          left is one number per card that appears nowhere else - and "Timers
-          running" is named for what it counts, which is not the same claim as
-          having swiped on duty.
-        */}
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-          <StatsCard label="Headcount" value={counts.total} hint="active accounts" icon={Users} />
-          <StatsCard label="Pending invites" value={counts.invited} hint="yet to join" icon={UserPlus} tone="warning" />
-          <StatsCard label="Timers running" value={working} hint="tracking work right now" icon={Activity} tone="success" />
-          <StatsCard label="On break" value={onBreak} icon={Coffee} tone="info" />
-        </div>
+        <div className="mt-6 grid gap-6 lg:grid-cols-3">
+          <Card>
+            <CardHeader><CardTitle>This week</CardTitle><CardDescription>Your tracked hours.</CardDescription></CardHeader>
+            <CardContent className="pt-0">
+              <p className="font-display text-[34px] leading-none">{formatDuration(hours.weekSeconds)}</p>
+              <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted">
+                <div className="h-2 rounded-full bg-primary" style={{ width: `${Math.min(100, (hours.weekSeconds / (40 * 3600)) * 100)}%` }} />
+              </div>
+              <p className="mt-2.5 text-xs text-muted-foreground">of 40h · {formatDuration(hours.todaySeconds)} today · {formatDuration(hours.monthSeconds)} this month</p>
+            </CardContent>
+          </Card>
 
-        <div className="mt-6">
-          <LiveStatus initial={JSON.parse(JSON.stringify(rows))} title="Live employee status" />
+          <Card>
+            <CardHeader><CardTitle>Needs you</CardTitle></CardHeader>
+            <CardContent className="space-y-2.5 pt-0">
+              {queue > 0 && (
+                <Link href="/payroll/dashboard" data-cta className="flex items-center gap-3 rounded-2xl bg-warning-soft px-4 py-3 text-sm font-semibold text-tile-warning-fg">
+                  <span className="size-2 shrink-0 rounded-full bg-warning" />
+                  {queue} approval{queue === 1 ? "" : "s"} in the console
+                </Link>
+              )}
+              {!reportDone && (
+                <Link href="/daily-report" data-cta className="flex items-center gap-3 rounded-2xl bg-warning-soft px-4 py-3 text-sm font-semibold text-tile-warning-fg">
+                  <span className="size-2 shrink-0 rounded-full bg-warning" />
+                  Write today’s report
+                </Link>
+              )}
+              {queue === 0 && reportDone && <p className="text-sm text-muted-foreground">Nothing needs your attention.</p>}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader><CardTitle>Payslips missing</CardTitle><CardDescription>{waiting.periodLabel}</CardDescription></CardHeader>
+            <CardContent className="pt-0">
+              <p className="font-display text-[34px] leading-none">{waiting.payslipsMissing}</p>
+              <p className="mt-2.5 text-xs text-muted-foreground">
+                {waiting.payslipsMissing > 0 ? "people not yet paid this cycle - generate them in the console" : "everyone is paid for this cycle"}
+              </p>
+            </CardContent>
+          </Card>
         </div>
       </div>
     </>

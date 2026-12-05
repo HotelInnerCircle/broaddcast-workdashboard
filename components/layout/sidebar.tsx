@@ -83,6 +83,8 @@ export function shortLabel(label: string) {
     Attendance: "Attend", Timesheets: "Sheets", Employees: "People", "My Tasks": "Tasks",
     // Without these the first-word fallback gives two rail items both reading "Swipe" (A90).
     "Swipe approvals": "Approvals", "Work sites": "Sites", "Shifts & holidays": "Shifts",
+    // First-word would read "Payroll", which is the payslips screen (A152).
+    "Payroll console": "Console",
   };
   return map[label] ?? label.split(" ")[0];
 }

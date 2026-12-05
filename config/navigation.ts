@@ -82,6 +82,9 @@ export function navigationFor(role: Role, hidden: string[] = []): NavGroup[] {
       { label: "Project Reports", href: "/reports/projects", icon: PieChart, permission: ["reports", "view"], roles: ["COMPANY_ADMIN", "MANAGER", "TEAM_LEAD"] },
     ] },
     { label: "ADMIN", items: [
+      // A152: the room where the company is run - approvals, sign-off, payroll,
+      // departments. HR's own dashboard is their personal day; this is the other hat.
+      { label: "Payroll console", href: "/payroll/dashboard", icon: LayoutDashboard, permission: ["payslips", "view"] },
       // A138: no "Salaries" entry. A salary is set where the person is - on their
       // own record, and while they are being added - not on a register of its own.
       { label: "Payroll", href: "/payroll/payslips", icon: FileText, permission: ["payslips", "view"] },

@@ -39,6 +39,18 @@ export function useDesignations(enabled = true) {
   return designations;
 }
 
+/** Company departments (A152) for the Department picker; managed in the Payroll console. */
+export function useDepartments(enabled = true) {
+  const [departments, setDepartments] = useState<string[]>([]);
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    api<{ departments: string[] }>("/api/company/departments").then((r) => { if (!cancelled) setDepartments(r.departments); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [enabled]);
+  return departments;
+}
+
 /** Services the company sells (A69) for the client checkboxes. */
 export function useCompanyServices(enabled = true) {
   const [services, setServices] = useState<string[]>([]);

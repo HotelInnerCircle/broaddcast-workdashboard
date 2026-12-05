@@ -87,6 +87,11 @@ export type CreateCompanyInput = z.infer<typeof createCompanySchema>;
 /** Deleting a company is irreversible: the caller must type the exact company name (A55). */
 export const deleteCompanySchema = z.object({ confirmName: z.string().trim().min(1, "Type the company name to confirm") });
 
+/** Departments, managed from the Payroll console (A152). */
+export const setDepartmentsSchema = z.object({
+  departments: z.array(z.string().trim().min(1, "A department needs a name").max(80)).max(100),
+});
+
 /* --- Company groups and cross-company access (A-group) --- */
 export const createGroupSchema = z.object({ name: z.string().trim().min(2, "Group name is too short").max(120) });
 export const setGroupSchema = z.object({ groupId: z.string().regex(/^[a-f\d]{24}$/i).nullable() });

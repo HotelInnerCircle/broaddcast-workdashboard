@@ -107,6 +107,12 @@ const CompanySchema = new Schema(
     },
     /** Job designations the admin maintains (A57), e.g. "Web Developer"; picked when adding/editing people. */
     designations: { type: [String], default: [] },
+    /**
+     * Departments (A152), managed from the Payroll console. A managed list for
+     * the same reason designations are one: free-typed, "Marketing" and
+     * "marketing" became two departments by accident.
+     */
+    departments: { type: [String], default: [] },
     /** Services the company sells (A69), e.g. "Meta Ads"; ticked per client. */
     services: { type: [String], default: [] },
     /** Menu items hidden per role (A71), keyed by role, values are nav hrefs. Empty = everything visible. */

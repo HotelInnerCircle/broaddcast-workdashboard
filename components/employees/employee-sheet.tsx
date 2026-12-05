@@ -12,7 +12,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { api, ClientApiError } from "@/lib/api/client";
 import { useAuth } from "@/hooks/useAuth";
-import { useDesignations } from "@/hooks/usePickers";
+import { useDesignations, useDepartments } from "@/hooks/usePickers";
 import { formatDate } from "@/lib/utils/dates";
 import { RelativeTime } from "@/components/ui/relative-time";
 import { COMPANY_ROLES, ROLE_LABEL, type CompanyRole } from "@/types";
@@ -41,6 +41,7 @@ export function EmployeeSheet({ employee, teams, managers, onClose, onSaved }: {
   const [shifts, setShifts] = useState<Array<{ id: string; name: string; startTime: string; endTime: string }>>([]);
   useEffect(() => { void api<typeof shifts>("/api/shifts").then(setShifts).catch(() => setShifts([])); }, []);
   const designations = useDesignations(Boolean(employee));
+  const departments = useDepartments(Boolean(employee));
 
   useEffect(() => {
     if (employee) reset({ name: employee.name, role: employee.role as CompanyRole, teamId: employee.team?.id ?? null, shiftId: employee.shiftId ?? null, managerId: employee.manager?.id ?? null, department: employee.department, branch: employee.branch ?? null, employeeCode: employee.employeeCode ?? null, designation: employee.designation, phone: employee.phone });
@@ -109,7 +110,13 @@ export function EmployeeSheet({ employee, teams, managers, onClose, onSaved }: {
                   {[...designations, ...(employee?.designation && !designations.includes(employee.designation) ? [employee.designation] : [])].map((d) => <option key={d} value={d}>{d}</option>)}
                 </NativeSelect>
               </Field>
-              <Field label="Department" htmlFor="emp-dept"><Input id="emp-dept" {...register("department")} /></Field>
+              {/* A152: picked from the managed list, not typed - "Marketing" and "marketing" were becoming two departments. */}
+              <Field label="Department" htmlFor="emp-dept" hint={departments.length === 0 ? "Add departments in the Payroll console." : undefined}>
+                <NativeSelect id="emp-dept" {...register("department")}>
+                  <option value="">No department</option>
+                  {[...departments, ...(employee?.department && !departments.includes(employee.department) ? [employee.department] : [])].map((d) => <option key={d} value={d}>{d}</option>)}
+                </NativeSelect>
+              </Field>
               <Field label="Phone" htmlFor="emp-phone"><Input id="emp-phone" {...register("phone")} /></Field>
             </div>
             <DialogFooter className="items-center sm:justify-between">

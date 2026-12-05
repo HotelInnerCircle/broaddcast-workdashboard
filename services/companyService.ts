@@ -24,6 +24,7 @@ export function serializeCompany(c: Record<string, unknown>) {
       TEAM_LEAD: ((c.hiddenNav as Record<string, string[]> | undefined)?.TEAM_LEAD ?? []),
       EMPLOYEE: ((c.hiddenNav as Record<string, string[]> | undefined)?.EMPLOYEE ?? []),
     },
+    departments: ((c.departments as string[] | undefined) ?? []),
     require2fa: ((c.require2fa as boolean | undefined) ?? false),
     status: c.status as string, setupCompleted: c.setupCompleted as boolean, createdAt: c.createdAt as Date,
   };
@@ -69,6 +70,26 @@ export async function updateCompany(ctx: CompanyContext, input: UpdateCompanyInp
   const after = serializeCompany(c.toObject() as Record<string, unknown>);
   await audit({ ctx, companyId: ctx.companyId, entity: "company", entityId: c._id, action: "company.settings_updated", summary: "Company settings updated", before, after, ip });
   return after;
+}
+
+/**
+ * Departments (A152), managed from the Payroll console. Its own function with
+ * its own permission rather than a company-settings field: company settings
+ * are the admin's, but departments are HR's working vocabulary - HR must be
+ * able to tend the list without being handed the whole settings screen.
+ */
+export async function setDepartments(ctx: CompanyContext, departments: string[], ip: string | null) {
+  const c = await Company.findById(ctx.companyId);
+  if (!c) throw Errors.notFound("Company");
+  const seen = new Set<string>();
+  const deduped = departments
+    .map((d) => d.trim())
+    .filter((d) => { const k = d.toLowerCase(); if (!d || seen.has(k)) return false; seen.add(k); return true; });
+  const before = ((c.get("departments") as string[] | undefined) ?? []);
+  c.set("departments", deduped);
+  await c.save();
+  await audit({ ctx, companyId: ctx.companyId, entity: "company", entityId: c._id, action: "company.departments_updated", summary: `${ctx.name} updated the departments list`, before: { departments: before }, after: { departments: deduped }, ip });
+  return { departments: deduped };
 }
 
 export async function setCompanyLogo(ctx: CompanyContext, raw: Buffer, _ext: string, mime: string, ip: string | null) {
