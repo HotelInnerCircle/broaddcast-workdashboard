@@ -19,14 +19,49 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
  * request (including Origin: null from sandboxed frames), so a present,
  * mismatched Origin is a forgery and is refused. A missing Origin is allowed:
  * curl, webhooks and server-to-server calls have no browser and no cookie jar
- * to abuse. The web, Android and desktop apps all load the deployed site, so
- * their Origin is APP_URL.
+ * to abuse.
+ *
+ * A153: judged against the host the request actually arrived on, not only
+ * against APP_URL. One deployment answers on several names - the custom
+ * domain, the *.vercel.app alias, a preview build, a laptop on the LAN - and
+ * measuring every mutation against a single configured name refused every
+ * write on all the others: the live site returned "Cross-origin request
+ * refused" for a perfectly ordinary daily report. Same-origin means the
+ * Origin equals the host it was sent to, which is exactly what is compared
+ * here, so nothing is given away: a forged request still carries the
+ * attacker's own origin and can never equal ours.
+ *
+ * The forwarded headers are safe to trust for this one decision. A browser
+ * writes Host itself and cannot be made to add x-forwarded-host to a
+ * cross-site request (a custom header needs a CORS preflight we never
+ * answer), and anything hand-rolling headers is not a browser and has no
+ * cookie jar to ride. APP_URL stays allowed on top, so the desktop and
+ * Android apps - which load that address through their own shell - are never
+ * refused if a proxy rewrites the host on the way in.
  */
-function crossOrigin(req: NextRequest): boolean {
+function originOf(url: string): string | null {
+  try { return new URL(url).origin; } catch { return null; }
+}
+
+/** The origin this request was actually addressed to, behind whatever proxy. */
+function selfOrigin(req: Request): string | null {
+  const first = (v: string | null) => v?.split(",")[0]?.trim() || "";
+  const host = first(req.headers.get("x-forwarded-host")) || first(req.headers.get("host"));
+  if (!host) return null;
+  const proto = first(req.headers.get("x-forwarded-proto")) || (req.url.startsWith("https:") ? "https" : "http");
+  return originOf(`${proto}://${host}`);
+}
+
+export function crossOrigin(req: Request): boolean {
   if (SAFE_METHODS.has(req.method)) return false;
-  const origin = req.headers.get("origin");
-  if (!origin) return false;
-  try { return new URL(origin).origin !== new URL(env.APP_URL).origin; } catch { return true; }
+  const sent = req.headers.get("origin");
+  if (!sent) return false;
+  // An unparseable Origin - "null" from a sandboxed frame, or junk - is refused.
+  const origin = originOf(sent);
+  if (!origin) return true;
+  if (origin === originOf(env.APP_URL)) return false;
+  const self = selfOrigin(req);
+  return self === null || origin !== self;
 }
 
 /** Wraps a route handler: ensures DB connection, refuses cross-origin mutations, maps thrown errors to the standard error shape. */
